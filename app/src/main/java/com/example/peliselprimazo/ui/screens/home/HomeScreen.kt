@@ -708,18 +708,18 @@ fun ProfileMainContent(
         }
 
         item {
-            Text(text = "Mis Listas", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 16.dp))
+            Text(text = stringResource(R.string.my_lists), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 16.dp))
         }
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ProfileGridItem(title = "Favoritos", count = likedCount, icon = Icons.Rounded.Favorite, iconColor = Color(0xFFE50914), modifier = Modifier.weight(1f), onClick = { onCategoryClick("Favoritos") })
-                    ProfileGridItem(title = "Viendo", count = watchingCount, icon = Icons.Rounded.PlayCircle, iconColor = Color(0xFF2196F3), modifier = Modifier.weight(1f), onClick = { onCategoryClick("Viendo") })
+                    ProfileGridItem(title = stringResource(R.string.favorites), count = likedCount, icon = Icons.Rounded.Favorite, iconColor = Color(0xFFE50914), modifier = Modifier.weight(1f), onClick = { onCategoryClick("Favoritos") })
+                    ProfileGridItem(title = stringResource(R.string.watching), count = watchingCount, icon = Icons.Rounded.PlayCircle, iconColor = Color(0xFF2196F3), modifier = Modifier.weight(1f), onClick = { onCategoryClick("Viendo") })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ProfileGridItem(title = "Terminados", count = finishedCount, icon = Icons.Rounded.CheckCircle, iconColor = Color(0xFF4CAF50), modifier = Modifier.weight(1f), onClick = { onCategoryClick("Terminados") })
-                    ProfileGridItem(title = "Ver Después", count = watchLaterCount, icon = Icons.Rounded.WatchLater, iconColor = Color(0xFFFF9800), modifier = Modifier.weight(1f), onClick = { onCategoryClick("Ver Después") })
+                    ProfileGridItem(title = stringResource(R.string.finished), count = finishedCount, icon = Icons.Rounded.CheckCircle, iconColor = Color(0xFF4CAF50), modifier = Modifier.weight(1f), onClick = { onCategoryClick("Terminados") })
+                    ProfileGridItem(title = stringResource(R.string.watch_later), count = watchLaterCount, icon = Icons.Rounded.WatchLater, iconColor = Color(0xFFFF9800), modifier = Modifier.weight(1f), onClick = { onCategoryClick("Ver Después") })
                 }
             }
         }
@@ -730,12 +730,12 @@ fun ProfileMainContent(
                 Row(modifier = Modifier.padding(24.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(text = totalCount.toString(), color = Color(0xFFE50914), fontSize = 24.sp, fontWeight = FontWeight.Black)
-                        Text(text = "Total Contenido", color = Color.Gray, fontSize = 12.sp)
+                        Text(text = stringResource(R.string.total_content), color = Color.Gray, fontSize = 12.sp)
                     }
                     Box(modifier = Modifier.width(1.dp).height(40.dp).background(Color.DarkGray).align(Alignment.CenterVertically))
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(text = "~$totalHours", color = Color(0xFFE50914), fontSize = 24.sp, fontWeight = FontWeight.Black)
-                        Text(text = "Horas Aprox.", color = Color.Gray, fontSize = 12.sp)
+                        Text(text = stringResource(R.string.approx_hours), color = Color.Gray, fontSize = 12.sp)
                     }
                 }
             }

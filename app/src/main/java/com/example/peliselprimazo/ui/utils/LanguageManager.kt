@@ -103,8 +103,16 @@ object LanguageManager {
         val localeList = LocaleListCompat.forLanguageTags(languageCode)
         AppCompatDelegate.setApplicationLocales(localeList)
 
-        if (context is Activity) {
-            context.recreate()
+        val activity = findActivity(context)
+        activity?.recreate()
+    }
+
+    private fun findActivity(context: Context): Activity? {
+        var ctx = context
+        while (ctx is android.content.ContextWrapper) {
+            if (ctx is Activity) return ctx
+            ctx = ctx.baseContext
         }
+        return null
     }
 }

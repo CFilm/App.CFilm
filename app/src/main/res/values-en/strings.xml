@@ -22,5 +22,6 @@
     <string name="watching">Watching</string>
     <string name="finished">Finished</string>
     <string name="watch_later">Watch Later</string>
+    <string name="my_lists">My Lists</string>
     <string name="cancel">Cancel</string>
 </resources>
