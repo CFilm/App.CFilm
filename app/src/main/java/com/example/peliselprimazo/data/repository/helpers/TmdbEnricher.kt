@@ -22,20 +22,20 @@ data class TmdbData(
 class TmdbEnricher @Inject constructor(
     private val tmdbApi: TmdbApi
 ) {
-    suspend fun fetchTmdbData(info: InternalFileInfo, maxSeason: Int? = null): TmdbData? {
+    suspend fun fetchTmdbData(info: InternalFileInfo, maxSeason: Int? = null, language: String = "es-MX"): TmdbData? {
         return try {
             val id = if (info.isTv || info.isAnime) {
-                tmdbApi.searchTv(info.cleanTitle, info.year, "es-MX").results.firstOrNull()?.id
+                tmdbApi.searchTv(info.cleanTitle, info.year, language).results.firstOrNull()?.id
                     ?: tmdbApi.searchTv(info.cleanTitle, info.year, "en-US").results.firstOrNull()?.id
                     ?: tmdbApi.searchTv(info.cleanTitle, info.year, "ja-JP").results.firstOrNull()?.id
             } else {
-                tmdbApi.searchMovie(info.cleanTitle, info.year, "es-MX").results.firstOrNull()?.id
+                tmdbApi.searchMovie(info.cleanTitle, info.year, language).results.firstOrNull()?.id
                     ?: tmdbApi.searchMovie(info.cleanTitle, info.year, "en-US").results.firstOrNull()?.id
                     ?: tmdbApi.searchMovie(info.cleanTitle, info.year, "ja-JP").results.firstOrNull()?.id
             } ?: return null
 
             if (info.isTv || info.isAnime) {
-                val details = tmdbApi.getTvDetails(id)
+                val details = tmdbApi.getTvDetails(id, language)
                 val displayTitle = if (info.isAnime) {
                     selectRomajiOrBestTitle(details.name, details.originalName, details.alternativeTitles, info.cleanTitle, true)
                 } else {
@@ -49,7 +49,7 @@ class TmdbEnricher @Inject constructor(
                 var seasonPosterUrl: String? = null
                 if (maxSeason != null && maxSeason > 0) {
                     try {
-                        val seasonDetail = tmdbApi.getTvSeasonDetails(id, maxSeason)
+                        val seasonDetail = tmdbApi.getTvSeasonDetails(id, maxSeason, language)
                         seasonPosterUrl = seasonDetail.posterPath?.let { "https://image.tmdb.org/t/p/w500$it" }
                     } catch (_: Exception) {}
                 }
@@ -76,7 +76,7 @@ class TmdbEnricher @Inject constructor(
                     duration = details.episodeRunTime?.firstOrNull()?.let { "$it min" }
                 )
             } else {
-                val details = tmdbApi.getMovieDetails(id)
+                val details = tmdbApi.getMovieDetails(id, language)
                 val displayTitle = if (isAuthorizedTitle(details.title, false)) {
                     details.title
                 } else {

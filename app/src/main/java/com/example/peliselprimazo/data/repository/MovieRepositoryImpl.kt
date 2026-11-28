@@ -24,6 +24,7 @@ import com.example.peliselprimazo.domain.model.ServerLink
 import com.example.peliselprimazo.domain.model.User
 import com.example.peliselprimazo.domain.repository.MovieRepository
 import com.example.peliselprimazo.ui.utils.NotificationHelper
+import com.example.peliselprimazo.ui.utils.LanguageManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FieldValue
@@ -354,7 +355,8 @@ class MovieRepositoryImpl @Inject constructor(
                                     }
 
                                     val maxSeason = finalLinks.mapNotNull { it.season }.maxOrNull()
-                                    val tmdbData = tmdbEnricher.fetchTmdbData(primaryInfo, maxSeason)
+                                    val tmdbLang = LanguageManager.getTmdbLanguageCode(context)
+                                    val tmdbData = tmdbEnricher.fetchTmdbData(primaryInfo, maxSeason, tmdbLang)
 
                                     if (tmdbData != null) {
                                         title = tmdbData.title

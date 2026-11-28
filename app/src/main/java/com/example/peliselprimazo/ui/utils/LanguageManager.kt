@@ -51,6 +51,32 @@ object LanguageManager {
         return if (supportedLanguages.any { it.code == systemLang }) systemLang else "es"
     }
 
+    fun getTmdbLanguageCode(context: Context): String {
+        val lang = getCurrentLanguageCode(context)
+        return when (lang) {
+            "es" -> "es-MX"
+            "en" -> "en-US"
+            "pt" -> "pt-BR"
+            "fr" -> "fr-FR"
+            "de" -> "de-DE"
+            "it" -> "it-IT"
+            "ru" -> "ru-RU"
+            "zh" -> "zh-CN"
+            "cs" -> "cs-CZ"
+            "ja" -> "ja-JP"
+            "ko" -> "ko-KR"
+            "tr" -> "tr-TR"
+            "ar" -> "ar-SA"
+            "hi" -> "hi-IN"
+            "id" -> "id-ID"
+            "nl" -> "nl-NL"
+            "pl" -> "pl-PL"
+            "vi" -> "vi-VN"
+            "th" -> "th-TH"
+            else -> "es-MX"
+        }
+    }
+
     fun applyLocaleToContext(context: Context): Context {
         val langCode = getCurrentLanguageCode(context)
         val locale = Locale(langCode)
