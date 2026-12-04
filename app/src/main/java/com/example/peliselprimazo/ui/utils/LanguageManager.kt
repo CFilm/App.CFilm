@@ -36,9 +36,23 @@ object LanguageManager {
         AppLanguage("th", "ไทย", "🇹🇭")
     )
 
+    private const val PREFS_NAME = "cfilm_language_prefs"
+    private const val KEY_USER_LANGUAGE = "user_language_code"
+    private const val KEY_IS_CHOSEN = "is_language_chosen"
+
+    fun hasUserSelectedLanguage(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_IS_CHOSEN, false)
+    }
+
+    fun getDetectedSystemLanguage(): String {
+        val systemLang = Locale.getDefault().language
+        return if (supportedLanguages.any { it.code == systemLang }) systemLang else "es"
+    }
+
     fun getCurrentLanguageCode(context: Context): String {
-        val prefs = context.getSharedPreferences("cfilm_language_prefs", Context.MODE_PRIVATE)
-        val saved = prefs.getString("user_language_code", null)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val saved = prefs.getString(KEY_USER_LANGUAGE, null)
         if (!saved.isNullOrEmpty()) return saved
 
         val appLocales = AppCompatDelegate.getApplicationLocales()
@@ -47,34 +61,11 @@ object LanguageManager {
             if (!tag.isNullOrEmpty()) return tag
         }
 
-        val systemLang = Locale.getDefault().language
-        return if (supportedLanguages.any { it.code == systemLang }) systemLang else "es"
+        return getDetectedSystemLanguage()
     }
 
     fun getTmdbLanguageCode(context: Context): String {
-        val lang = getCurrentLanguageCode(context)
-        return when (lang) {
-            "es" -> "es-MX"
-            "en" -> "en-US"
-            "pt" -> "pt-BR"
-            "fr" -> "fr-FR"
-            "de" -> "de-DE"
-            "it" -> "it-IT"
-            "ru" -> "ru-RU"
-            "zh" -> "zh-CN"
-            "cs" -> "cs-CZ"
-            "ja" -> "ja-JP"
-            "ko" -> "ko-KR"
-            "tr" -> "tr-TR"
-            "ar" -> "ar-SA"
-            "hi" -> "hi-IN"
-            "id" -> "id-ID"
-            "nl" -> "nl-NL"
-            "pl" -> "pl-PL"
-            "vi" -> "vi-VN"
-            "th" -> "th-TH"
-            else -> "es-MX"
-        }
+        return "es-MX"
     }
 
     fun applyLocaleToContext(context: Context): Context {
@@ -88,8 +79,11 @@ object LanguageManager {
     }
 
     fun setAppLanguage(context: Context, languageCode: String) {
-        val prefs = context.getSharedPreferences("cfilm_language_prefs", Context.MODE_PRIVATE)
-        prefs.edit().putString("user_language_code", languageCode).apply()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(KEY_USER_LANGUAGE, languageCode)
+            .putBoolean(KEY_IS_CHOSEN, true)
+            .apply()
 
         val locale = Locale(languageCode)
         Locale.setDefault(locale)
