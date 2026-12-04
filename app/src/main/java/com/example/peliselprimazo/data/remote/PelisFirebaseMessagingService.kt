@@ -62,8 +62,11 @@ class PelisFirebaseMessagingService : FirebaseMessagingService() {
             notificationManager.createNotificationChannel(channel)
         }
 
+        val appLogo = android.graphics.BitmapFactory.decodeResource(resources, com.example.peliselprimazo.R.mipmap.ic_launcher)
+
         val notificationBuilder = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(com.example.peliselprimazo.R.drawable.ic_notification)
+            .setLargeIcon(appLogo)
             .setContentTitle(title)
             .setContentText(messageBody)
             .setAutoCancel(true)

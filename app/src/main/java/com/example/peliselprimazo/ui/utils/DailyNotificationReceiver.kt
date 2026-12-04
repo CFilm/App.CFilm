@@ -1,6 +1,5 @@
 package com.example.peliselprimazo.ui.utils
 
-import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -62,8 +61,11 @@ class DailyNotificationReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val appLogo = android.graphics.BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+
         val notification = NotificationCompat.Builder(context, "daily_recommendations")
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(appLogo)
             .setContentTitle("🍿 ¡Comparte CFilm con tus amigos!")
             .setContentText("Disfruta del mejor contenido con tus conocidos. ¡Toca aquí para compartir la app!")
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -114,8 +116,11 @@ class DailyNotificationReceiver : BroadcastReceiver() {
                 }
             }
 
+            val appLogo = android.graphics.BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+
             val builder = NotificationCompat.Builder(context, "daily_recommendations")
                 .setSmallIcon(R.mipmap.ic_launcher)
+                .setLargeIcon(appLogo)
                 .setContentTitle(randomTitle)
                 .setContentText("$movieTitle - ¡Toca para ver ahora en CFilm!")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -127,111 +132,6 @@ class DailyNotificationReceiver : BroadcastReceiver() {
             }
 
             manager.notify(2002, builder.build())
-        }
-    }
-}
-
-object DailyNotificationScheduler {
-    fun scheduleDailyNotifications(context: Context) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-
-        // 1. Notificación Obligatoria: Compartir App (Diseño fijo a la 1:00 PM)
-        val shareIntent = Intent(context, DailyNotificationReceiver::class.java).apply {
-            putExtra("NOTIFICATION_TYPE", "SHARE")
-        }
-        val sharePending = PendingIntent.getBroadcast(
-            context, 1001, shareIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val calShare = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 13)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            if (before(Calendar.getInstance())) {
-                add(Calendar.DAY_OF_MONTH, 1)
-            }
-        }
-
-        try {
-            alarmManager.setInexactRepeating(
-                AlarmManager.RTC_WAKEUP,
-                calShare.timeInMillis,
-                AlarmManager.INTERVAL_DAY,
-                sharePending
-            )
-        } catch (e: Exception) {
-            Log.e("DailyNotification", "Error programando notificación de compartir", e)
-        }
-
-        // 2. Notificación Personalizada: Recomendación con HORA ALEATORIA entre las 2:00 PM y las 9:00 PM
-        val randomHour = (14..21).random()
-        val randomMinute = (0..59).random()
-
-        val recIntent = Intent(context, DailyNotificationReceiver::class.java).apply {
-            putExtra("NOTIFICATION_TYPE", "RECOMMENDATION")
-            putExtra("MOVIE_ID", 1)
-            putExtra("MOVIE_TITLE", "Película o Serie Destacada")
-        }
-        val recPending = PendingIntent.getBroadcast(
-            context, 1002, recIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val calRec = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, randomHour)
-            set(Calendar.MINUTE, randomMinute)
-            set(Calendar.SECOND, 0)
-            if (before(Calendar.getInstance())) {
-                add(Calendar.DAY_OF_MONTH, 1)
-            }
-        }
-
-        try {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                calRec.timeInMillis,
-                recPending
-            )
-        } catch (e: Exception) {
-            Log.e("DailyNotification", "Error programando recomendación aleatoria", e)
-        }
-    }
-
-    fun scheduleDynamicRecommendation(context: Context, movieId: Int, title: String, posterUrl: String?) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-
-        val randomHour = (14..21).random()
-        val randomMinute = (0..59).random()
-
-        val recIntent = Intent(context, DailyNotificationReceiver::class.java).apply {
-            putExtra("NOTIFICATION_TYPE", "RECOMMENDATION")
-            putExtra("MOVIE_ID", movieId)
-            putExtra("MOVIE_TITLE", title)
-            putExtra("POSTER_URL", posterUrl ?: "")
-        }
-        val recPending = PendingIntent.getBroadcast(
-            context, 1002, recIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val calRec = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, randomHour)
-            set(Calendar.MINUTE, randomMinute)
-            set(Calendar.SECOND, 0)
-            if (before(Calendar.getInstance())) {
-                add(Calendar.DAY_OF_MONTH, 1)
-            }
-        }
-
-        try {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                calRec.timeInMillis,
-                recPending
-            )
-        } catch (e: Exception) {
-            Log.e("DailyNotification", "Error actualizando recomendación dinámica", e)
         }
     }
 }

@@ -164,7 +164,7 @@ fun SplashScreen(onAnimationFinished: () -> Unit) {
         }
 
         Image(
-            painter = painterResource(id = R.mipmap.app_logo),
+            painter = painterResource(id = R.drawable.app_logo),
             contentDescription = "Logo CFilm",
             modifier = Modifier
                 .size(260.dp)

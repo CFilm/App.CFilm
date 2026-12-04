@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import androidx.core.app.NotificationCompat
 import com.example.peliselprimazo.MainActivity
 import com.example.peliselprimazo.R
@@ -34,8 +35,11 @@ class NotificationHelper @Inject constructor(
             "¡Nuevo contenido disponible!"
         }
 
+        val appLogo = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+
         val notification = NotificationCompat.Builder(context, "content_updates")
-            .setSmallIcon(android.R.drawable.ic_menu_slideshow) // Cambiar por icono de la app si existe
+            .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(appLogo)
             .setContentTitle(movieTitle)
             .setContentText(contentText)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
