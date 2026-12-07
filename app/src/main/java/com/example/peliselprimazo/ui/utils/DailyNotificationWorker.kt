@@ -47,16 +47,24 @@ class DailyNotificationWorker(
             createNotificationChannel(context, notificationManager)
 
             val prefs = context.getSharedPreferences("cfilm_notifications_prefs", Context.MODE_PRIVATE)
-            val notificationIndex = prefs.getInt("notification_rotation_index", 0)
 
-            val latestMovies = movies.filter { it.contentType.equals("movie", ignoreCase = true) || it.contentType.isBlank() }.take(2)
-            val latestSeries = movies.filter { it.contentType.equals("series", ignoreCase = true) || it.contentType.equals("anime", ignoreCase = true) }.take(2)
+            // Pool amplio de contenido reciente: antes solo eran 2 películas + 2 series
+            // y la rotación repetía siempre los mismos 4 títulos.
+            val sorted = movies.sortedByDescending { it.lastUpdated }
+            val latestMovies = sorted.filter { it.contentType.equals("movie", ignoreCase = true) || it.contentType.isBlank() }.take(40)
+            val latestSeries = sorted.filter { it.contentType.equals("series", ignoreCase = true) || it.contentType.equals("anime", ignoreCase = true) }.take(40)
 
             val targetList = (latestMovies + latestSeries).distinctBy { item -> item.id }
 
             if (targetList.isNotEmpty()) {
-                val item = targetList[notificationIndex % targetList.size]
-                prefs.edit().putInt("notification_rotation_index", notificationIndex + 1).apply()
+                // No repetir contenido ya notificado recientemente.
+                val recentIds = prefs.getString("recent_notified_ids", "")
+                    ?.split(",")?.mapNotNull { it.toIntOrNull() } ?: emptyList()
+                val candidates = targetList.filter { it.id !in recentIds }
+                val item = (candidates.ifEmpty { targetList }).random()
+                prefs.edit()
+                    .putString("recent_notified_ids", (recentIds + item.id).takeLast(30).joinToString(","))
+                    .apply()
 
                 val isSeries = item.contentType.equals("series", ignoreCase = true) || item.contentType.equals("anime", ignoreCase = true)
                 val title = if (isSeries) {
@@ -75,7 +83,9 @@ class DailyNotificationWorker(
 
                 val contentTitle = title
                 val contentText = "${item.title} - ¡Toca para ver ahora en CFilm!"
-                val posterUrl = item.posterUrl ?: ""
+                // Imagen ancha del contenido (backdrop) para la notificación grande;
+                // si no hay, se usa la portada.
+                val posterUrl = item.backdropUrl?.takeIf { it.isNotBlank() } ?: item.posterUrl ?: ""
 
                 val mainIntent = Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -97,8 +107,7 @@ class DailyNotificationWorker(
                         val result = loader.execute(req)
                         val originalBitmap = (result.drawable as? BitmapDrawable)?.bitmap
                         if (originalBitmap != null) {
-                            // Ajustar tamaño optimizado para que la notificación no sea exageradamente grande (ancho 600, alto 300)
-                            resizedBitmap = Bitmap.createScaledBitmap(originalBitmap, 600, 300, true)
+                            resizedBitmap = centerCropBitmap(originalBitmap, 1024, 512)
                         }
                     } catch (e: Exception) {
                         Log.e(tag, "Error cargando portada: ${e.message}")
@@ -109,7 +118,8 @@ class DailyNotificationWorker(
 
                 val builder = NotificationCompat.Builder(context, "daily_recommendations")
                     .setSmallIcon(R.drawable.ic_notification)
-                    .setLargeIcon(appLogo)
+                    // Miniatura del contenido cuando la notificación está cerrada.
+                    .setLargeIcon(resizedBitmap ?: appLogo)
                     .setContentTitle(contentTitle)
                     .setContentText(contentText)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -121,6 +131,8 @@ class DailyNotificationWorker(
                         NotificationCompat.BigPictureStyle()
                             .bigPicture(resizedBitmap)
                             .bigLargeIcon(null as Bitmap?)
+                            .setBigContentTitle(contentTitle)
+                            .setSummaryText(contentText)
                     )
                 }
 
@@ -132,6 +144,16 @@ class DailyNotificationWorker(
             Log.e(tag, "Error in DailyNotificationWorker: ${e.message}")
             Result.retry()
         }
+    }
+
+    private fun centerCropBitmap(source: Bitmap, targetWidth: Int, targetHeight: Int): Bitmap {
+        val scale = maxOf(targetWidth.toFloat() / source.width, targetHeight.toFloat() / source.height)
+        val scaledWidth = (source.width * scale).toInt().coerceAtLeast(targetWidth)
+        val scaledHeight = (source.height * scale).toInt().coerceAtLeast(targetHeight)
+        val scaled = Bitmap.createScaledBitmap(source, scaledWidth, scaledHeight, true)
+        val x = (scaledWidth - targetWidth) / 2
+        val y = (scaledHeight - targetHeight) / 2
+        return Bitmap.createBitmap(scaled, x, y, targetWidth, targetHeight)
     }
 
     private fun createNotificationChannel(context: Context, manager: NotificationManager) {

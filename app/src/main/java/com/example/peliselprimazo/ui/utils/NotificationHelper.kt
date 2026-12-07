@@ -4,8 +4,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
 import androidx.core.app.NotificationCompat
+import coil.ImageLoader
+import coil.request.ImageRequest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.cfilm.app.MainActivity
 import com.cfilm.app.R
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -18,7 +25,7 @@ class NotificationHelper @Inject constructor(
 ) {
     private val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    fun showNewEpisodeNotification(movieTitle: String, season: Int?, episode: Int?, movieId: Int) {
+    fun showNewEpisodeNotification(movieTitle: String, season: Int?, episode: Int?, movieId: Int, imageUrl: String? = null) {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             putExtra("MOVIE_ID", movieId)
@@ -37,16 +44,42 @@ class NotificationHelper @Inject constructor(
 
         val appLogo = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
 
-        val notification = NotificationCompat.Builder(context, "content_updates")
-            .setSmallIcon(R.drawable.ic_notification)
-            .setLargeIcon(appLogo)
-            .setContentTitle(movieTitle)
-            .setContentText(contentText)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .build()
+        fun buildAndNotify(imageBitmap: Bitmap?) {
+            val builder = NotificationCompat.Builder(context, "content_updates")
+                .setSmallIcon(R.drawable.ic_notification)
+                .setLargeIcon(imageBitmap ?: appLogo)
+                .setContentTitle(movieTitle)
+                .setContentText(contentText)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(true)
+            if (imageBitmap != null) {
+                builder.setStyle(
+                    NotificationCompat.BigPictureStyle()
+                        .bigPicture(imageBitmap)
+                        .bigLargeIcon(null as Bitmap?)
+                        .setBigContentTitle(movieTitle)
+                        .setSummaryText(contentText)
+                )
+            }
+            notificationManager.notify(movieId, builder.build())
+        }
 
-        notificationManager.notify(movieId, notification)
+        if (imageUrl.isNullOrBlank()) {
+            buildAndNotify(null)
+        } else {
+            CoroutineScope(Dispatchers.IO).launch {
+                var bitmap: Bitmap? = null
+                try {
+                    val result = ImageLoader(context).execute(
+                        ImageRequest.Builder(context).data(imageUrl).allowHardware(false).build()
+                    )
+                    bitmap = (result.drawable as? BitmapDrawable)?.bitmap
+                } catch (e: Exception) {
+                    bitmap = null
+                }
+                buildAndNotify(bitmap)
+            }
+        }
     }
 }

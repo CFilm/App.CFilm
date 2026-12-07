@@ -119,8 +119,8 @@ class DailyNotificationReceiver : BroadcastReceiver() {
             val appLogo = android.graphics.BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
 
             val builder = NotificationCompat.Builder(context, "daily_recommendations")
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setLargeIcon(appLogo)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setLargeIcon(bitmap ?: appLogo)
                 .setContentTitle(randomTitle)
                 .setContentText("$movieTitle - ¡Toca para ver ahora en CFilm!")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -128,7 +128,13 @@ class DailyNotificationReceiver : BroadcastReceiver() {
                 .setAutoCancel(true)
 
             if (bitmap != null) {
-                builder.setStyle(NotificationCompat.BigPictureStyle().bigPicture(bitmap))
+                builder.setStyle(
+                    NotificationCompat.BigPictureStyle()
+                        .bigPicture(bitmap)
+                        .bigLargeIcon(null as Bitmap?)
+                        .setBigContentTitle(randomTitle)
+                        .setSummaryText("$movieTitle - ¡Toca para ver ahora en CFilm!")
+                )
             }
 
             manager.notify(2002, builder.build())

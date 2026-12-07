@@ -5,8 +5,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import coil.ImageLoader
+import coil.request.ImageRequest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.cfilm.app.MainActivity
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -24,15 +31,37 @@ class PelisFirebaseMessagingService : FirebaseMessagingService() {
 
         val movieIdStr = remoteMessage.data["MOVIE_ID"] ?: remoteMessage.data["movieId"]
         val movieId = movieIdStr?.toIntOrNull()
+        val imageUrl = remoteMessage.data["imageUrl"]
+            ?: remoteMessage.data["backdropUrl"]
+            ?: remoteMessage.data["posterUrl"]
+            ?: remoteMessage.notification?.imageUrl?.toString()
 
-        sendNotification(title, body, movieId)
+        if (imageUrl.isNullOrBlank()) {
+            sendNotification(title, body, movieId, null)
+        } else {
+            CoroutineScope(Dispatchers.IO).launch {
+                var bitmap: Bitmap? = null
+                try {
+                    val result = ImageLoader(this@PelisFirebaseMessagingService).execute(
+                        ImageRequest.Builder(this@PelisFirebaseMessagingService)
+                            .data(imageUrl)
+                            .allowHardware(false)
+                            .build()
+                    )
+                    bitmap = (result.drawable as? BitmapDrawable)?.bitmap
+                } catch (e: Exception) {
+                    bitmap = null
+                }
+                sendNotification(title, body, movieId, bitmap)
+            }
+        }
     }
 
     override fun onNewToken(token: String) {
         // Token listo para registro en servidor o Firebase Topic
     }
 
-    private fun sendNotification(title: String, messageBody: String, movieId: Int?) {
+    private fun sendNotification(title: String, messageBody: String, movieId: Int?, imageBitmap: Bitmap?) {
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (movieId != null) {
@@ -66,13 +95,23 @@ class PelisFirebaseMessagingService : FirebaseMessagingService() {
 
         val notificationBuilder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(com.cfilm.app.R.drawable.ic_notification)
-            .setLargeIcon(appLogo)
+            .setLargeIcon(imageBitmap ?: appLogo)
             .setContentTitle(title)
             .setContentText(messageBody)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
+
+        if (imageBitmap != null) {
+            notificationBuilder.setStyle(
+                NotificationCompat.BigPictureStyle()
+                    .bigPicture(imageBitmap)
+                    .bigLargeIcon(null as Bitmap?)
+                    .setBigContentTitle(title)
+                    .setSummaryText(messageBody)
+            )
+        }
 
         notificationManager.notify(movieId ?: System.currentTimeMillis().toInt(), notificationBuilder.build())
     }
