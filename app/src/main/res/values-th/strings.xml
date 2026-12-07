@@ -23,4 +23,27 @@
     <string name="finished">รับชมแล้ว</string>
     <string name="watch_later">รับชมภายหลัง</string>
     <string name="cancel">ยกเลิก</string>
+    <string name="my_lists">รายการของฉัน</string>
+    <string name="read_more">อ่านเพิ่มเติม</string>
+    <string name="show_less">แสดงน้อยลง</string>
+    <string name="app_accent_color">สีเน้นของแอป</string>
+    <string name="color_red">แดง</string>
+    <string name="color_blue">น้ำเงิน</string>
+    <string name="color_green">เขียว</string>
+    <string name="color_gold">ทอง</string>
+    <string name="color_purple">ม่วง</string>
+    <string name="free_plan_general">แผนฟรี (ทั่วไป)</string>
+    <string name="tap_to_see_vip_benefits">แตะเพื่อดูสิทธิประโยชน์ VIP</string>
+    <string name="see_benefits">ดูสิทธิประโยชน์</string>
+    <string name="cfilm_user">ผู้ใช้ CFilm</string>
+    <string name="nothing_here_yet">ยังไม่มีอะไรที่นี่</string>
+    <string name="edit">แก้ไข</string>
+    <string name="premium_unlock">ปลดล็อกประสบการณ์ภาพยนตร์ที่ดีที่สุด</string>
+    <string name="premium_no_ads_title">ไม่มีโฆษณาหรือการขัดจังหวะ</string>
+    <string name="premium_no_ads_desc">เพลิดเพลินกับภาพยนตร์และซีรีส์ทั้งหมดโดยไม่มีโฆษณาคั่น</string>
+    <string name="premium_offline_title">ดาวน์โหลดเพื่อดูแบบออฟไลน์</string>
+    <string name="premium_offline_desc">บันทึกเนื้อหาเพื่อดูได้ทุกที่โดยไม่ต้องใช้อินเทอร์เน็ต</string>
+    <string name="premium_support_title">การสนับสนุน VIP แบบเร่งด่วนตลอด 24 ชั่วโมง</string>
+    <string name="premium_support_desc">การสนับสนุนเฉพาะบุคคลทันที</string>
+    <string name="understood">เข้าใจแล้ว</string>
 </resources>

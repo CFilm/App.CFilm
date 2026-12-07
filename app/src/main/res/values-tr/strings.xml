@@ -23,4 +23,27 @@
     <string name="finished">Tamamlandı</string>
     <string name="watch_later">Daha Sonra İzle</string>
     <string name="cancel">İptal</string>
+    <string name="my_lists">Listelerim</string>
+    <string name="read_more">Devamını oku</string>
+    <string name="show_less">Daha az göster</string>
+    <string name="app_accent_color">Uygulama vurgu rengi</string>
+    <string name="color_red">Kırmızı</string>
+    <string name="color_blue">Mavi</string>
+    <string name="color_green">Yeşil</string>
+    <string name="color_gold">Altın</string>
+    <string name="color_purple">Mor</string>
+    <string name="free_plan_general">Ücretsiz Plan (Genel)</string>
+    <string name="tap_to_see_vip_benefits">VIP avantajlarını görmek için dokunun</string>
+    <string name="see_benefits">Avantajları Gör</string>
+    <string name="cfilm_user">CFilm Kullanıcısı</string>
+    <string name="nothing_here_yet">Henüz burada bir şey yok</string>
+    <string name="edit">Düzenle</string>
+    <string name="premium_unlock">En iyi sinema deneyiminin kilidini açın</string>
+    <string name="premium_no_ads_title">Reklam ve Kesinti Yok</string>
+    <string name="premium_no_ads_desc">Tüm film ve dizilerin keyfini reklam arası olmadan çıkarın.</string>
+    <string name="premium_offline_title">Çevrimdışı İzlemek için İndirmeler</string>
+    <string name="premium_offline_desc">İçeriği kaydedin ve internet olmadan her yerde izleyin.</string>
+    <string name="premium_support_title">7/24 Öncelikli VIP Desteği</string>
+    <string name="premium_support_desc">Anında kişiselleştirilmiş destek.</string>
+    <string name="understood">ANLAŞILDI</string>
 </resources>

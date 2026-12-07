@@ -23,4 +23,27 @@
     <string name="finished">Dokončeno</string>
     <string name="watch_later">Sledovat později</string>
     <string name="cancel">Zrušit</string>
+    <string name="my_lists">Moje seznamy</string>
+    <string name="read_more">Číst více</string>
+    <string name="show_less">Zobrazit méně</string>
+    <string name="app_accent_color">Barva zvýraznění aplikace</string>
+    <string name="color_red">Červená</string>
+    <string name="color_blue">Modrá</string>
+    <string name="color_green">Zelená</string>
+    <string name="color_gold">Zlatá</string>
+    <string name="color_purple">Fialová</string>
+    <string name="free_plan_general">Bezplatný plán (obecný)</string>
+    <string name="tap_to_see_vip_benefits">Klepnutím zobrazíte výhody VIP</string>
+    <string name="see_benefits">Zobrazit výhody</string>
+    <string name="cfilm_user">Uživatel CFilm</string>
+    <string name="nothing_here_yet">Zatím tu nic není</string>
+    <string name="edit">Upravit</string>
+    <string name="premium_unlock">Odemkněte dokonalý filmový zážitek</string>
+    <string name="premium_no_ads_title">Bez reklam a přerušení</string>
+    <string name="premium_no_ads_desc">Užijte si všechny filmy a seriály bez reklamních přestávek.</string>
+    <string name="premium_offline_title">Stahování pro offline sledování</string>
+    <string name="premium_offline_desc">Uložte si obsah a sledujte kdekoli bez internetu.</string>
+    <string name="premium_support_title">Prioritní VIP podpora 24/7</string>
+    <string name="premium_support_desc">Okamžitá osobní podpora.</string>
+    <string name="understood">ROZUMÍM</string>
 </resources>

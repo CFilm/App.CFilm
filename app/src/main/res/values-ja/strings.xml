@@ -23,4 +23,27 @@
     <string name="finished">視聴完了</string>
     <string name="watch_later">後で見る</string>
     <string name="cancel">キャンセル</string>
+    <string name="my_lists">マイリスト</string>
+    <string name="read_more">続きを読む</string>
+    <string name="show_less">閉じる</string>
+    <string name="app_accent_color">アプリのアクセントカラー</string>
+    <string name="color_red">赤</string>
+    <string name="color_blue">青</string>
+    <string name="color_green">緑</string>
+    <string name="color_gold">ゴールド</string>
+    <string name="color_purple">紫</string>
+    <string name="free_plan_general">無料プラン（一般）</string>
+    <string name="tap_to_see_vip_benefits">VIP特典を見るにはタップ</string>
+    <string name="see_benefits">特典を見る</string>
+    <string name="cfilm_user">CFilmユーザー</string>
+    <string name="nothing_here_yet">まだ何もありません</string>
+    <string name="edit">編集</string>
+    <string name="premium_unlock">究極の映画体験をアンロック</string>
+    <string name="premium_no_ads_title">広告・中断なし</string>
+    <string name="premium_no_ads_desc">すべての映画とシリーズを広告なしで楽しめます。</string>
+    <string name="premium_offline_title">オフライン視聴用ダウンロード</string>
+    <string name="premium_offline_desc">コンテンツを保存して、どこでもインターネットなしで視聴できます。</string>
+    <string name="premium_support_title">VIP優先サポート24時間対応</string>
+    <string name="premium_support_desc">即時のパーソナルサポート。</string>
+    <string name="understood">了解</string>
 </resources>

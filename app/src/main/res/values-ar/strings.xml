@@ -23,4 +23,27 @@
     <string name="finished">المكتملة</string>
     <string name="watch_later">المشاهدة لاحقاً</string>
     <string name="cancel">إلغاء</string>
+    <string name="my_lists">قوائمي</string>
+    <string name="read_more">اقرأ المزيد</string>
+    <string name="show_less">عرض أقل</string>
+    <string name="app_accent_color">لون تمييز التطبيق</string>
+    <string name="color_red">أحمر</string>
+    <string name="color_blue">أزرق</string>
+    <string name="color_green">أخضر</string>
+    <string name="color_gold">ذهبي</string>
+    <string name="color_purple">بنفسجي</string>
+    <string name="free_plan_general">الخطة المجانية (عام)</string>
+    <string name="tap_to_see_vip_benefits">انقر لعرض مزايا VIP</string>
+    <string name="see_benefits">عرض المزايا</string>
+    <string name="cfilm_user">مستخدم CFilm</string>
+    <string name="nothing_here_yet">لا يوجد شيء هنا بعد</string>
+    <string name="edit">تعديل</string>
+    <string name="premium_unlock">افتح تجربة السينما المثالية</string>
+    <string name="premium_no_ads_title">بدون إعلانات أو مقاطعات</string>
+    <string name="premium_no_ads_desc">استمتع بكل الأفلام والمسلسلات دون فواصل إعلانية.</string>
+    <string name="premium_offline_title">تنزيلات للمشاهدة دون اتصال</string>
+    <string name="premium_offline_desc">احفظ المحتوى لمشاهدته في أي مكان دون إنترنت.</string>
+    <string name="premium_support_title">دعم VIP ذو أولوية على مدار الساعة</string>
+    <string name="premium_support_desc">دعم شخصي فوري.</string>
+    <string name="understood">فهمت</string>
 </resources>

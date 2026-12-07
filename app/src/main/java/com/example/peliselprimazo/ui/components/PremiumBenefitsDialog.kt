@@ -20,6 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.cfilm.app.R
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
@@ -35,18 +37,18 @@ fun PremiumBenefitsDialog(
 ) {
     val benefits = listOf(
         PremiumBenefit(
-            title = "Sin Anuncios ni Interrupciones",
-            description = "Disfruta de todo el cine y series sin pausas publicitarias.",
+            title = stringResource(R.string.premium_no_ads_title),
+            description = stringResource(R.string.premium_no_ads_desc),
             icon = Icons.Default.Block
         ),
         PremiumBenefit(
-            title = "Descargas para Ver Offline",
-            description = "Guarda contenido para verlo en cualquier lugar sin internet.",
+            title = stringResource(R.string.premium_offline_title),
+            description = stringResource(R.string.premium_offline_desc),
             icon = Icons.Default.FileDownload
         ),
         PremiumBenefit(
-            title = "Soporte Prioritario VIP 24/7",
-            description = "Atención personalizada inmediata.",
+            title = stringResource(R.string.premium_support_title),
+            description = stringResource(R.string.premium_support_desc),
             icon = Icons.Default.Star
         )
     )
@@ -101,7 +103,7 @@ fun PremiumBenefitsDialog(
                 )
 
                 Text(
-                    text = "Desbloquea la experiencia de cine definitiva",
+                    text = stringResource(R.string.premium_unlock),
                     color = Color.Gray,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
@@ -170,7 +172,7 @@ fun PremiumBenefitsDialog(
                     )
                 ) {
                     Text(
-                        text = "ENTENDIDO",
+                        text = stringResource(R.string.understood),
                         fontWeight = FontWeight.Black,
                         fontSize = 15.sp,
                         letterSpacing = 1.sp

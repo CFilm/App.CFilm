@@ -565,11 +565,11 @@ fun ProfileMainContent(
                         }
                     }
                     Surface(modifier = Modifier.size(32.dp).clip(CircleShape).clickable { launcher.launch("image/*") }, color = MaterialTheme.colorScheme.primary, contentColor = Color.Black) {
-                        Icon(imageVector = Icons.Default.Edit, contentDescription = "Editar", modifier = Modifier.padding(8.dp).size(16.dp))
+                        Icon(imageVector = Icons.Default.Edit, contentDescription = stringResource(R.string.edit), modifier = Modifier.padding(8.dp).size(16.dp))
                     }
                 }
                 Text(
-                    text = user?.username ?: "Usuario CFilm",
+                    text = user?.username ?: stringResource(R.string.cfilm_user),
                     color = Color.White,
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.padding(top = 16.dp),
@@ -584,7 +584,7 @@ fun ProfileMainContent(
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
                 ) {
                     Text(
-                        text = "Plan Gratuito (General)",
+                        text = stringResource(R.string.free_plan_general),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         color = Color.LightGray,
                         fontSize = 11.sp,
@@ -637,7 +637,7 @@ fun ProfileMainContent(
                                         fontSize = 16.sp
                                     )
                                     Text(
-                                        text = "Toca para ver beneficios VIP",
+                                        text = stringResource(R.string.tap_to_see_vip_benefits),
                                         color = Color.Gray,
                                         fontSize = 12.sp
                                     )
@@ -652,7 +652,7 @@ fun ProfileMainContent(
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
-                                Text("Ver Beneficios", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(stringResource(R.string.see_benefits), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                         }
                     }
@@ -662,7 +662,7 @@ fun ProfileMainContent(
 
         item {
             Spacer(modifier = Modifier.height(24.dp))
-            Text(text = "Color de Acento de la App", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 16.dp))
+            Text(text = stringResource(R.string.app_accent_color), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 16.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = Color(0xFF1A1A1A),
@@ -675,11 +675,11 @@ fun ProfileMainContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val colors = listOf(
-                        "Rojo" to "#E50914",
-                        "Azul" to "#00D2FF",
-                        "Verde" to "#00E676",
-                        "Dorado" to "#FFD700",
-                        "Morado" to "#9D50BB"
+                        stringResource(R.string.color_red) to "#E50914",
+                        stringResource(R.string.color_blue) to "#00D2FF",
+                        stringResource(R.string.color_green) to "#00E676",
+                        stringResource(R.string.color_gold) to "#FFD700",
+                        stringResource(R.string.color_purple) to "#9D50BB"
                     )
                     val currentAccent by viewModel.selectedAccentColor.collectAsState()
 
@@ -854,7 +854,7 @@ fun ProfileListDetail(title: String, items: List<Movie>, onBack: () -> Unit, onM
             Spacer(Modifier.width(8.dp))
             Text(text = title, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
         }
-        if (items.isEmpty()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text = "No hay nada aquí todavía", color = Color.Gray) } } else {
+        if (items.isEmpty()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text = stringResource(R.string.nothing_here_yet), color = Color.Gray) } } else {
             LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(items, key = { it.id }) { movie -> MovieCardItem(movie, onClick = onMovieClick) }
             }

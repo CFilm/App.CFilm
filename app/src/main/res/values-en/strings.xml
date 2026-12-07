@@ -24,4 +24,26 @@
     <string name="watch_later">Watch Later</string>
     <string name="my_lists">My Lists</string>
     <string name="cancel">Cancel</string>
+    <string name="read_more">Read more</string>
+    <string name="show_less">Show less</string>
+    <string name="app_accent_color">App Accent Color</string>
+    <string name="color_red">Red</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_green">Green</string>
+    <string name="color_gold">Gold</string>
+    <string name="color_purple">Purple</string>
+    <string name="free_plan_general">Free Plan (General)</string>
+    <string name="tap_to_see_vip_benefits">Tap to see VIP benefits</string>
+    <string name="see_benefits">See Benefits</string>
+    <string name="cfilm_user">CFilm User</string>
+    <string name="nothing_here_yet">Nothing here yet</string>
+    <string name="edit">Edit</string>
+    <string name="premium_unlock">Unlock the ultimate cinema experience</string>
+    <string name="premium_no_ads_title">No Ads or Interruptions</string>
+    <string name="premium_no_ads_desc">Enjoy all movies and series without ad breaks.</string>
+    <string name="premium_offline_title">Downloads for Offline Viewing</string>
+    <string name="premium_offline_desc">Save content to watch anywhere without internet.</string>
+    <string name="premium_support_title">Priority VIP Support 24/7</string>
+    <string name="premium_support_desc">Immediate personalized support.</string>
+    <string name="understood">GOT IT</string>
 </resources>

@@ -24,4 +24,26 @@
     <string name="watch_later">Ver Después</string>
     <string name="my_lists">Mis Listas</string>
     <string name="cancel">Cancelar</string>
+    <string name="read_more">Leer más</string>
+    <string name="show_less">Mostrar menos</string>
+    <string name="app_accent_color">Color de Acento de la App</string>
+    <string name="color_red">Rojo</string>
+    <string name="color_blue">Azul</string>
+    <string name="color_green">Verde</string>
+    <string name="color_gold">Dorado</string>
+    <string name="color_purple">Morado</string>
+    <string name="free_plan_general">Plan Gratuito (General)</string>
+    <string name="tap_to_see_vip_benefits">Toca para ver beneficios VIP</string>
+    <string name="see_benefits">Ver Beneficios</string>
+    <string name="cfilm_user">Usuario CFilm</string>
+    <string name="nothing_here_yet">No hay nada aquí todavía</string>
+    <string name="edit">Editar</string>
+    <string name="premium_unlock">Desbloquea la experiencia de cine definitiva</string>
+    <string name="premium_no_ads_title">Sin Anuncios ni Interrupciones</string>
+    <string name="premium_no_ads_desc">Disfruta de todo el cine y series sin pausas publicitarias.</string>
+    <string name="premium_offline_title">Descargas para Ver Offline</string>
+    <string name="premium_offline_desc">Guarda contenido para verlo en cualquier lugar sin internet.</string>
+    <string name="premium_support_title">Soporte Prioritario VIP 24/7</string>
+    <string name="premium_support_desc">Atención personalizada inmediata.</string>
+    <string name="understood">ENTENDIDO</string>
 </resources>

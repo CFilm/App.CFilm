@@ -25,6 +25,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.cfilm.app.R
 import coil.compose.AsyncImage
 import com.cfilm.app.domain.model.CastMember
 import com.cfilm.app.domain.model.Movie
@@ -105,7 +107,7 @@ fun InfoSection(movie: Movie, onTrailerClick: (String) -> Unit) {
         
         if (movie.overview.length > 100) {
             Text(
-                text = if (isExpanded) "Mostrar menos" else "Leer más",
+                text = if (isExpanded) stringResource(R.string.show_less) else stringResource(R.string.read_more),
                 color = MaterialTheme.colorScheme.primary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,

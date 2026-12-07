@@ -34,6 +34,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.cfilm.app.R
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -174,7 +176,7 @@ fun EpisodeSelectionSheet(
                                     )
                                     if (overviewText.length > 50) {
                                         Text(
-                                            text = if (isEpOverviewExpanded) "Ver menos" else "Leer más...",
+                                            text = if (isEpOverviewExpanded) stringResource(R.string.show_less) else stringResource(R.string.read_more),
                                             color = MaterialTheme.colorScheme.primary,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,

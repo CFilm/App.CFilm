@@ -23,4 +23,27 @@
     <string name="finished">Selesai</string>
     <string name="watch_later">Tonton Nanti</string>
     <string name="cancel">Batal</string>
+    <string name="my_lists">Daftar Saya</string>
+    <string name="read_more">Baca selengkapnya</string>
+    <string name="show_less">Tampilkan lebih sedikit</string>
+    <string name="app_accent_color">Warna aksen aplikasi</string>
+    <string name="color_red">Merah</string>
+    <string name="color_blue">Biru</string>
+    <string name="color_green">Hijau</string>
+    <string name="color_gold">Emas</string>
+    <string name="color_purple">Ungu</string>
+    <string name="free_plan_general">Paket Gratis (Umum)</string>
+    <string name="tap_to_see_vip_benefits">Ketuk untuk melihat manfaat VIP</string>
+    <string name="see_benefits">Lihat Manfaat</string>
+    <string name="cfilm_user">Pengguna CFilm</string>
+    <string name="nothing_here_yet">Belum ada apa pun di sini</string>
+    <string name="edit">Edit</string>
+    <string name="premium_unlock">Buka pengalaman sinema terbaik</string>
+    <string name="premium_no_ads_title">Tanpa Iklan atau Gangguan</string>
+    <string name="premium_no_ads_desc">Nikmati semua film dan serial tanpa jeda iklan.</string>
+    <string name="premium_offline_title">Unduhan untuk Menonton Offline</string>
+    <string name="premium_offline_desc">Simpan konten untuk ditonton di mana saja tanpa internet.</string>
+    <string name="premium_support_title">Dukungan Prioritas VIP 24/7</string>
+    <string name="premium_support_desc">Dukungan personal langsung.</string>
+    <string name="understood">MENGERTI</string>
 </resources>

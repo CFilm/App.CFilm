@@ -23,4 +23,27 @@
     <string name="finished">Voltooid</string>
     <string name="watch_later">LATER BEKIJKEN</string>
     <string name="cancel">Annuleren</string>
+    <string name="my_lists">Mijn lijsten</string>
+    <string name="read_more">Lees meer</string>
+    <string name="show_less">Minder tonen</string>
+    <string name="app_accent_color">Accentkleur van de app</string>
+    <string name="color_red">Rood</string>
+    <string name="color_blue">Blauw</string>
+    <string name="color_green">Groen</string>
+    <string name="color_gold">Goud</string>
+    <string name="color_purple">Paars</string>
+    <string name="free_plan_general">Gratis abonnement (algemeen)</string>
+    <string name="tap_to_see_vip_benefits">Tik om VIP-voordelen te zien</string>
+    <string name="see_benefits">Voordelen bekijken</string>
+    <string name="cfilm_user">CFilm-gebruiker</string>
+    <string name="nothing_here_yet">Hier staat nog niets</string>
+    <string name="edit">Bewerken</string>
+    <string name="premium_unlock">Ontgrendel de ultieme bioscoopervaring</string>
+    <string name="premium_no_ads_title">Geen advertenties of onderbrekingen</string>
+    <string name="premium_no_ads_desc">Geniet van alle films en series zonder reclamepauzes.</string>
+    <string name="premium_offline_title">Downloads om offline te kijken</string>
+    <string name="premium_offline_desc">Bewaar content om overal zonder internet te kijken.</string>
+    <string name="premium_support_title">Prioritaire VIP-ondersteuning 24/7</string>
+    <string name="premium_support_desc">Directe persoonlijke ondersteuning.</string>
+    <string name="understood">BEGREPEN</string>
 </resources>

@@ -23,4 +23,27 @@
     <string name="finished">पूर्ण</string>
     <string name="watch_later">बाद में देखें</string>
     <string name="cancel">रद्द करें</string>
+    <string name="my_lists">मेरी सूचियाँ</string>
+    <string name="read_more">और पढ़ें</string>
+    <string name="show_less">कम दिखाएँ</string>
+    <string name="app_accent_color">ऐप का एक्सेंट रंग</string>
+    <string name="color_red">लाल</string>
+    <string name="color_blue">नीला</string>
+    <string name="color_green">हरा</string>
+    <string name="color_gold">सुनहरा</string>
+    <string name="color_purple">बैंगनी</string>
+    <string name="free_plan_general">मुफ़्त प्लान (सामान्य)</string>
+    <string name="tap_to_see_vip_benefits">VIP लाभ देखने के लिए टैप करें</string>
+    <string name="see_benefits">लाभ देखें</string>
+    <string name="cfilm_user">CFilm उपयोगकर्ता</string>
+    <string name="nothing_here_yet">यहाँ अभी कुछ नहीं है</string>
+    <string name="edit">संपादित करें</string>
+    <string name="premium_unlock">बेहतरीन सिनेमा अनुभव अनलॉक करें</string>
+    <string name="premium_no_ads_title">कोई विज्ञापन या रुकावट नहीं</string>
+    <string name="premium_no_ads_desc">सभी फिल्मों और सीरीज़ का बिना विज्ञापन आनंद लें।</string>
+    <string name="premium_offline_title">ऑफ़लाइन देखने के लिए डाउनलोड</string>
+    <string name="premium_offline_desc">कंटेंट सेव करें और बिना इंटरनेट कहीं भी देखें।</string>
+    <string name="premium_support_title">प्राथमिकता VIP सहायता 24/7</string>
+    <string name="premium_support_desc">तुरंत व्यक्तिगत सहायता।</string>
+    <string name="understood">समझ गया</string>
 </resources>

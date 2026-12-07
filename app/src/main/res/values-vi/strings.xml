@@ -23,4 +23,27 @@
     <string name="finished">Đã xem xong</string>
     <string name="watch_later">Xem sau</string>
     <string name="cancel">Hủy</string>
+    <string name="my_lists">Danh sách của tôi</string>
+    <string name="read_more">Đọc thêm</string>
+    <string name="show_less">Thu gọn</string>
+    <string name="app_accent_color">Màu nhấn của ứng dụng</string>
+    <string name="color_red">Đỏ</string>
+    <string name="color_blue">Xanh dương</string>
+    <string name="color_green">Xanh lá</string>
+    <string name="color_gold">Vàng</string>
+    <string name="color_purple">Tím</string>
+    <string name="free_plan_general">Gói miễn phí (chung)</string>
+    <string name="tap_to_see_vip_benefits">Chạm để xem quyền lợi VIP</string>
+    <string name="see_benefits">Xem quyền lợi</string>
+    <string name="cfilm_user">Người dùng CFilm</string>
+    <string name="nothing_here_yet">Chưa có gì ở đây</string>
+    <string name="edit">Chỉnh sửa</string>
+    <string name="premium_unlock">Mở khóa trải nghiệm điện ảnh đỉnh cao</string>
+    <string name="premium_no_ads_title">Không quảng cáo, không gián đoạn</string>
+    <string name="premium_no_ads_desc">Thưởng thức mọi phim và series không bị quảng cáo làm gián đoạn.</string>
+    <string name="premium_offline_title">Tải xuống để xem ngoại tuyến</string>
+    <string name="premium_offline_desc">Lưu nội dung để xem mọi nơi không cần internet.</string>
+    <string name="premium_support_title">Hỗ trợ VIP ưu tiên 24/7</string>
+    <string name="premium_support_desc">Hỗ trợ cá nhân ngay lập tức.</string>
+    <string name="understood">ĐÃ HIỂU</string>
 </resources>

@@ -23,4 +23,27 @@
     <string name="finished">Concluídos</string>
     <string name="watch_later">Assistir Mais Tarde</string>
     <string name="cancel">Cancelar</string>
+    <string name="my_lists">Minhas Listas</string>
+    <string name="read_more">Ler mais</string>
+    <string name="show_less">Mostrar menos</string>
+    <string name="app_accent_color">Cor de destaque do app</string>
+    <string name="color_red">Vermelho</string>
+    <string name="color_blue">Azul</string>
+    <string name="color_green">Verde</string>
+    <string name="color_gold">Dourado</string>
+    <string name="color_purple">Roxo</string>
+    <string name="free_plan_general">Plano gratuito (geral)</string>
+    <string name="tap_to_see_vip_benefits">Toque para ver os benefícios VIP</string>
+    <string name="see_benefits">Ver benefícios</string>
+    <string name="cfilm_user">Usuário CFilm</string>
+    <string name="nothing_here_yet">Ainda não há nada aqui</string>
+    <string name="edit">Editar</string>
+    <string name="premium_unlock">Desbloqueie a experiência de cinema definitiva</string>
+    <string name="premium_no_ads_title">Sem anúncios nem interrupções</string>
+    <string name="premium_no_ads_desc">Aproveite todos os filmes e séries sem pausas para anúncios.</string>
+    <string name="premium_offline_title">Downloads para assistir offline</string>
+    <string name="premium_offline_desc">Salve conteúdo para assistir em qualquer lugar sem internet.</string>
+    <string name="premium_support_title">Suporte prioritário VIP 24/7</string>
+    <string name="premium_support_desc">Atendimento personalizado imediato.</string>
+    <string name="understood">ENTENDIDO</string>
 </resources>
