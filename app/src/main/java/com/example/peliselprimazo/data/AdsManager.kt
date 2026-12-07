@@ -384,6 +384,7 @@ class AdsManager @Inject constructor() {
 
             val builder = androidx.core.app.NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(com.cfilm.app.R.drawable.ic_notification)
+                .setColor(0xFF1D91C1.toInt())
                 .setLargeIcon(appLogo)
                 .setContentTitle(title)
                 .setContentText(message)

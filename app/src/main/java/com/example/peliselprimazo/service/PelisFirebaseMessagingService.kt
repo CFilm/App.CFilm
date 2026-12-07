@@ -66,6 +66,7 @@ class PelisFirebaseMessagingService : FirebaseMessagingService() {
 
         val notificationBuilder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(com.cfilm.app.R.drawable.ic_notification)
+            .setColor(0xFF1D91C1.toInt())
             .setLargeIcon(appLogo)
             .setContentTitle(title)
             .setContentText(messageBody)

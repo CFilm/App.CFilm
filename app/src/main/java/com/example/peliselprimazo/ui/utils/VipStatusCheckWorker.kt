@@ -175,6 +175,7 @@ class VipStatusCheckWorker(
 
             val builder = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_notification)
+                .setColor(0xFF1D91C1.toInt())
                 .setLargeIcon(appLogo)
                 .setContentTitle(title)
                 .setContentText(message)

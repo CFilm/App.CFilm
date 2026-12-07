@@ -123,6 +123,7 @@ object AdminNotificationHelper {
 
             val builder = NotificationCompat.Builder(context, ADMIN_CHANNEL_ID)
                 .setSmallIcon(com.cfilm.app.R.drawable.ic_notification)
+                .setColor(0xFF1D91C1.toInt())
                 .setLargeIcon(appLogo)
                 .setContentTitle(title)
                 .setContentText(message)

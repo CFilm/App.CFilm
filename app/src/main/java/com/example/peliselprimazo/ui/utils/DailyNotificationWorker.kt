@@ -118,6 +118,7 @@ class DailyNotificationWorker(
 
                 val builder = NotificationCompat.Builder(context, "daily_recommendations")
                     .setSmallIcon(R.drawable.ic_notification)
+                    .setColor(0xFF1D91C1.toInt())
                     // Miniatura del contenido cuando la notificación está cerrada.
                     .setLargeIcon(resizedBitmap ?: appLogo)
                     .setContentTitle(contentTitle)

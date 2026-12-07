@@ -65,6 +65,7 @@ class DailyNotificationReceiver : BroadcastReceiver() {
 
         val notification = NotificationCompat.Builder(context, "daily_recommendations")
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF1D91C1.toInt())
             .setLargeIcon(appLogo)
             .setContentTitle("🍿 ¡Comparte CFilm con tus amigos!")
             .setContentText("Disfruta del mejor contenido con tus conocidos. ¡Toca aquí para compartir la app!")
@@ -120,6 +121,7 @@ class DailyNotificationReceiver : BroadcastReceiver() {
 
             val builder = NotificationCompat.Builder(context, "daily_recommendations")
                 .setSmallIcon(R.drawable.ic_notification)
+                .setColor(0xFF1D91C1.toInt())
                 .setLargeIcon(bitmap ?: appLogo)
                 .setContentTitle(randomTitle)
                 .setContentText("$movieTitle - ¡Toca para ver ahora en CFilm!")

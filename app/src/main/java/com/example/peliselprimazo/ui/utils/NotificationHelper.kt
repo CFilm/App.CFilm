@@ -47,6 +47,7 @@ class NotificationHelper @Inject constructor(
         fun buildAndNotify(imageBitmap: Bitmap?) {
             val builder = NotificationCompat.Builder(context, "content_updates")
                 .setSmallIcon(R.drawable.ic_notification)
+                .setColor(0xFF1D91C1.toInt())
                 .setLargeIcon(imageBitmap ?: appLogo)
                 .setContentTitle(movieTitle)
                 .setContentText(contentText)
