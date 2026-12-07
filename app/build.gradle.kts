@@ -68,7 +68,7 @@ android {
 }
 
 dependencies {
-    implementation(project(":shared"))
+    // :shared queda en pausa (multiplataforma) y Android aún no lo usa.
     implementation(project(":core:model"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -93,6 +93,12 @@ dependencies {
     implementation(libs.koin.compose)
     implementation(libs.kotlinx.serialization.json)
     implementation("com.google.code.gson:gson:2.10.1")
+
+    // Networking
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.gson)
+    implementation(libs.okhttp)
+    implementation(libs.okhttp.logging)
     
     // Media & Images
     implementation(libs.androidx.media3.exoplayer)
@@ -104,7 +110,12 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.lottie.compose)
     
-    // Storage (SQLDelight via :shared)
+    // Storage
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.room.paging)
+    ksp(libs.androidx.room.compiler)
+
     // Paging
     implementation(libs.androidx.paging.runtime)
     implementation(libs.androidx.paging.compose)

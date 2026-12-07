@@ -108,7 +108,7 @@ class PlayerViewModel @Inject constructor(
                 val streamResult = getStreamUrlUseCase(serverName, fileId, movie.contentType)
                 val videoUrlToLoad = validPreloaded ?: streamResult.url
                 val headers = if (validPreloaded != null) emptyMap<String, String>() else streamResult.headers
-                Log.d(tag, "Loading video: server=$serverName, fileId=$fileId, preloadedUrl=$preloadedUrl, videoUrlToLoad=$videoUrlToLoad")
+                Log.d(tag, "Loading video: server=$serverName, fileId=$fileId, hasPreloadedUrl=${validPreloaded != null}, hasStreamUrl=${!streamResult.url.isNullOrBlank()}")
 
                 if (!videoUrlToLoad.isNullOrBlank()) {
                     val currentLink = movie.serverLinks.find { it.fileId == fileId }

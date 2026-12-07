@@ -269,7 +269,7 @@ class MovieRepositoryImpl @Inject constructor(
 
                 try {
                     val dlResp = streamtapeApi.getDownloadLink(fileId, ticket)
-                    Log.d("StreamtapeApi", "Download link status=${dlResp.status}, msg=${dlResp.msg}, url=${dlResp.result?.url}")
+                    Log.d("StreamtapeApi", "Download link status=${dlResp.status}, msg=${dlResp.msg}, hasUrl=${!dlResp.result?.url.isNullOrBlank()}")
                     val rawUrl = dlResp.result?.url
                     if (!rawUrl.isNullOrBlank()) {
                         val finalUrl = if (rawUrl.startsWith("//")) "https:$rawUrl" else rawUrl
@@ -802,7 +802,7 @@ class MovieRepositoryImpl @Inject constructor(
                         list.addAll(subList)
                     }
                 } catch (e: Exception) {
-                    Log.e("StreamtapeApi", "Error traversing folder id=$folderId for account $login: ${e.message}")
+                    Log.e("StreamtapeApi", "Error traversing folder id=$folderId for category $contentType: ${e.message}")
                 }
                 return@traverseFolder list
             }

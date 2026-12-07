@@ -49,6 +49,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -165,9 +166,9 @@ fun PlayerScreen(
                         onProgress = { pos, dur ->
                             viewModel.updateProgress(pos, dur)
                         },
-                        onError = {
-                            viewModel.reportError()
-                            viewModel.onPlaybackError()
+                        onError = { message, reportBroken ->
+                            if (reportBroken) viewModel.reportError()
+                            viewModel.onPlaybackError(message)
                         }
                     )
                     
@@ -232,7 +233,7 @@ fun NativePlayer(
     onPrev: (() -> Unit)? = null,
     onSelectLanguage: ((ServerLink) -> Unit)? = null,
     onProgress: (position: Long, duration: Long) -> Unit,
-    onError: () -> Unit
+    onError: (message: String?, reportBroken: Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -313,7 +314,7 @@ fun NativePlayer(
             exoPlayer.playWhenReady = true
         } catch (e: Throwable) {
             Log.e("NativePlayer", "Error preparing video playback safely: ${e.message}", e)
-            onError()
+            onError("No se pudo reproducir el video. Inténtalo de nuevo", false)
         }
     }
 
@@ -358,10 +359,34 @@ fun NativePlayer(
 
     DisposableEffect(Unit) {
         val listener = object : Player.Listener {
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            override fun onPlayerError(error: PlaybackException) {
                 super.onPlayerError(error)
-                Log.e("NativePlayer", "Error de reproducción: ${error.message}")
-                onError()
+                Log.e(
+                    "NativePlayer",
+                    "Error de reproducción: code=${error.errorCode}, name=${error.errorCodeName}, message=${error.message}"
+                )
+                val reportBroken = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
+                val message = when (error.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                        "Sin conexión. Revisa tu internet e inténtalo de nuevo"
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
+                        "El enlace venció o ya no está disponible"
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                    PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+                    PlaybackException.ERROR_CODE_DECODING_FAILED,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
+                        "Este video no es compatible con tu dispositivo"
+                    else -> "No se pudo reproducir el video. Inténtalo de nuevo"
+                }
+                onError(message, reportBroken)
             }
             override fun onIsPlayingChanged(isPlayingChanged: Boolean) {
                 isPlaying = isPlayingChanged
