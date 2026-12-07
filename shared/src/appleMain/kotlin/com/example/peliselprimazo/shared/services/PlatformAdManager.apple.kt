@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.shared.services
+package com.cfilm.app.shared.services
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

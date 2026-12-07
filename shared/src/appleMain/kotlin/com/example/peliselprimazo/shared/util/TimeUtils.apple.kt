@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.shared.util
+package com.cfilm.app.shared.util
 
 import platform.Foundation.NSDate
 import platform.Foundation.timeIntervalSince1970

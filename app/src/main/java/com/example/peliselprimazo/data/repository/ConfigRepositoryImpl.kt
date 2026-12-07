@@ -1,8 +1,8 @@
-package com.example.peliselprimazo.data.repository
+package com.cfilm.app.data.repository
 
-import com.example.peliselprimazo.BuildConfig
-import com.example.peliselprimazo.domain.model.UpdateConfig
-import com.example.peliselprimazo.domain.repository.ConfigRepository
+import com.cfilm.app.BuildConfig
+import com.cfilm.app.domain.model.UpdateConfig
+import com.cfilm.app.domain.repository.ConfigRepository
 import com.google.firebase.remoteconfig.ConfigUpdate
 import com.google.firebase.remoteconfig.ConfigUpdateListener
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig

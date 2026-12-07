@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.utils
+package com.cfilm.app.ui.utils
 
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -6,8 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import androidx.core.app.NotificationCompat
-import com.example.peliselprimazo.MainActivity
-import com.example.peliselprimazo.R
+import com.cfilm.app.MainActivity
+import com.cfilm.app.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton

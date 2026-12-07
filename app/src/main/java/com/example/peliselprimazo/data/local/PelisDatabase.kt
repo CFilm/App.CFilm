@@ -1,16 +1,16 @@
-package com.example.peliselprimazo.data.local
+package com.cfilm.app.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
-import com.example.peliselprimazo.data.local.dao.MovieDao
-import com.example.peliselprimazo.data.local.dao.SearchHistoryDao
-import com.example.peliselprimazo.data.local.dao.UserContentDao
-import com.example.peliselprimazo.data.local.dao.UserDao
-import com.example.peliselprimazo.data.local.entities.MovieEntity
-import com.example.peliselprimazo.data.local.entities.SearchHistoryEntity
-import com.example.peliselprimazo.data.local.entities.UserContentEntity
-import com.example.peliselprimazo.data.local.entities.UserEntity
+import com.cfilm.app.data.local.dao.MovieDao
+import com.cfilm.app.data.local.dao.SearchHistoryDao
+import com.cfilm.app.data.local.dao.UserContentDao
+import com.cfilm.app.data.local.dao.UserDao
+import com.cfilm.app.data.local.entities.MovieEntity
+import com.cfilm.app.data.local.entities.SearchHistoryEntity
+import com.cfilm.app.data.local.entities.UserContentEntity
+import com.cfilm.app.data.local.entities.UserEntity
 
 @Database(
     entities = [UserContentEntity::class, MovieEntity::class, UserEntity::class, SearchHistoryEntity::class],

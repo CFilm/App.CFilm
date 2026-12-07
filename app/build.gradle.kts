@@ -17,7 +17,7 @@ if (secretsFile.exists()) {
 }
 
 android {
-    namespace = "com.example.peliselprimazo"
+    namespace = "com.cfilm.app"
     compileSdk = 35
 
     defaultConfig {

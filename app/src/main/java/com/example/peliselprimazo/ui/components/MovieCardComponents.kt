@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.components
+package com.cfilm.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
-import com.example.peliselprimazo.domain.model.Movie
+import com.cfilm.app.domain.model.Movie
 import java.util.Locale
 
 @Composable

@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.detail
+package com.cfilm.app.ui.screens.detail
 
 import android.app.Activity
 import android.app.DownloadManager
@@ -9,14 +9,14 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.peliselprimazo.data.AdsManager
-import com.example.peliselprimazo.data.util.AnalyticsHelper
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.domain.model.ServerLink
-import com.example.peliselprimazo.domain.repository.MovieRepository
-import com.example.peliselprimazo.domain.usecase.GetMovieDetailUseCase
-import com.example.peliselprimazo.domain.usecase.GetStreamUrlUseCase
-import com.example.peliselprimazo.domain.usecase.ToggleLikeUseCase
+import com.cfilm.app.data.AdsManager
+import com.cfilm.app.data.util.AnalyticsHelper
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.domain.model.ServerLink
+import com.cfilm.app.domain.repository.MovieRepository
+import com.cfilm.app.domain.usecase.GetMovieDetailUseCase
+import com.cfilm.app.domain.usecase.GetStreamUrlUseCase
+import com.cfilm.app.domain.usecase.ToggleLikeUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch

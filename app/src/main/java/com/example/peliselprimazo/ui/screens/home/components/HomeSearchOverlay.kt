@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.home.components
+package com.cfilm.app.ui.screens.home.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,9 +17,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.ui.components.SearchGrid
-import com.example.peliselprimazo.ui.screens.home.HomeViewModel
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.ui.components.SearchGrid
+import com.cfilm.app.ui.screens.home.HomeViewModel
 
 @Composable
 fun SearchContent(

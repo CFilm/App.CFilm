@@ -1,7 +1,7 @@
-package com.example.peliselprimazo.domain.usecase
+package com.cfilm.app.domain.usecase
 
-import com.example.peliselprimazo.domain.model.UpdateConfig
-import com.example.peliselprimazo.domain.repository.ConfigRepository
+import com.cfilm.app.domain.model.UpdateConfig
+import com.cfilm.app.domain.repository.ConfigRepository
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 

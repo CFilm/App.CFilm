@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.desktop
+package com.cfilm.app.desktop
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -47,9 +47,9 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import com.example.peliselprimazo.desktop.data.DesktopRepository
-import com.example.peliselprimazo.domain.model.ContentType
-import com.example.peliselprimazo.domain.model.Movie
+import com.cfilm.app.desktop.data.DesktopRepository
+import com.cfilm.app.domain.model.ContentType
+import com.cfilm.app.domain.model.Movie
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

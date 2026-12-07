@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.data.remote
+package com.cfilm.app.data.remote
 
 object NetworkConfig {
     const val CONNECT_TIMEOUT_SECONDS = 30L

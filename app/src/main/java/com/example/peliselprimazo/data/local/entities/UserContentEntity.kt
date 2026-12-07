@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.data.local.entities
+package com.cfilm.app.data.local.entities
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey

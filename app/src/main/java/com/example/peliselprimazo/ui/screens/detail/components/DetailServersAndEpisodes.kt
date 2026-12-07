@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.detail.components
+package com.cfilm.app.ui.screens.detail.components
 
 import android.content.Intent
 import android.net.Uri
@@ -38,8 +38,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.domain.model.ServerLink
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.domain.model.ServerLink
 
 @Composable
 fun EpisodeSelectionSheet(

@@ -1,6 +1,6 @@
-package com.example.peliselprimazo.data.repository
+package com.cfilm.app.data.repository
 
-import com.example.peliselprimazo.data.remote.TranslationApi
+import com.cfilm.app.data.remote.TranslationApi
 import com.google.gson.JsonArray
 import javax.inject.Inject
 import javax.inject.Singleton

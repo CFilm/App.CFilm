@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.home
+package com.cfilm.app.ui.screens.home
 
 import android.app.Activity
 import android.app.Application
@@ -6,17 +6,17 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.peliselprimazo.data.AdsManager
-import com.example.peliselprimazo.data.UpdateManager
-import com.example.peliselprimazo.data.util.AnalyticsHelper
-import com.example.peliselprimazo.data.util.NetworkMonitor
-import com.example.peliselprimazo.domain.model.ContentType
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.domain.repository.MovieRepository
-import com.example.peliselprimazo.domain.usecase.GetStreamUrlUseCase
-import com.example.peliselprimazo.domain.usecase.GetUpdateConfigUseCase
-import com.example.peliselprimazo.domain.usecase.SyncContentUseCase
-import com.example.peliselprimazo.ui.utils.DailyNotificationScheduler
+import com.cfilm.app.data.AdsManager
+import com.cfilm.app.data.UpdateManager
+import com.cfilm.app.data.util.AnalyticsHelper
+import com.cfilm.app.data.util.NetworkMonitor
+import com.cfilm.app.domain.model.ContentType
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.domain.repository.MovieRepository
+import com.cfilm.app.domain.usecase.GetStreamUrlUseCase
+import com.cfilm.app.domain.usecase.GetUpdateConfigUseCase
+import com.cfilm.app.domain.usecase.SyncContentUseCase
+import com.cfilm.app.ui.utils.DailyNotificationScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch

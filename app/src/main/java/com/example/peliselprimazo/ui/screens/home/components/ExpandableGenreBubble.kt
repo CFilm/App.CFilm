@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.home.components
+package com.cfilm.app.ui.screens.home.components
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke

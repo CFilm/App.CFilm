@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.home
+package com.cfilm.app.ui.screens.home
 
 import android.app.Activity
 import android.net.Uri
@@ -40,8 +40,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import com.example.peliselprimazo.R
-import com.example.peliselprimazo.ui.utils.LanguageManager
+import com.cfilm.app.R
+import com.cfilm.app.ui.utils.LanguageManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -52,10 +52,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.domain.model.User
-import com.example.peliselprimazo.ui.components.*
-import com.example.peliselprimazo.ui.screens.home.components.*
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.domain.model.User
+import com.cfilm.app.ui.components.*
+import com.cfilm.app.ui.screens.home.components.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

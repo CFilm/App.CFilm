@@ -1,4 +1,4 @@
-package com.example.peliselprimazo
+package com.cfilm.app
 
 import android.Manifest
 import android.content.Intent
@@ -32,17 +32,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.peliselprimazo.data.AdsManager
-import com.example.peliselprimazo.ui.navigation.Screen
-import com.example.peliselprimazo.ui.screens.detail.DetailScreen
-import com.example.peliselprimazo.ui.screens.detail.DetailViewModel
-import com.example.peliselprimazo.ui.screens.home.HomeScreen
-import com.example.peliselprimazo.ui.screens.home.HomeViewModel
-import com.example.peliselprimazo.ui.screens.player.PlayerScreen
-import com.example.peliselprimazo.ui.screens.player.PlayerViewModel
-import com.example.peliselprimazo.ui.screens.splash.SplashScreen
-import com.example.peliselprimazo.ui.theme.CFilmTheme
-import com.example.peliselprimazo.ui.utils.DailyNotificationScheduler
+import com.cfilm.app.data.AdsManager
+import com.cfilm.app.ui.navigation.Screen
+import com.cfilm.app.ui.screens.detail.DetailScreen
+import com.cfilm.app.ui.screens.detail.DetailViewModel
+import com.cfilm.app.ui.screens.home.HomeScreen
+import com.cfilm.app.ui.screens.home.HomeViewModel
+import com.cfilm.app.ui.screens.player.PlayerScreen
+import com.cfilm.app.ui.screens.player.PlayerViewModel
+import com.cfilm.app.ui.screens.splash.SplashScreen
+import com.cfilm.app.ui.theme.CFilmTheme
+import com.cfilm.app.ui.utils.DailyNotificationScheduler
 import androidx.fragment.app.FragmentActivity
 import dagger.hilt.android.AndroidEntryPoint
 import java.net.URLEncoder
@@ -52,7 +52,7 @@ import javax.inject.Inject
 class MainActivity : FragmentActivity() {
 
     override fun attachBaseContext(newBase: android.content.Context) {
-        val localizedContext = com.example.peliselprimazo.ui.utils.LanguageManager.applyLocaleToContext(newBase)
+        val localizedContext = com.cfilm.app.ui.utils.LanguageManager.applyLocaleToContext(newBase)
         super.attachBaseContext(localizedContext)
     }
 

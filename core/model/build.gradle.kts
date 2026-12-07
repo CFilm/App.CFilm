@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.peliselprimazo.core.model"
+    namespace = "com.cfilm.app.core.model"
     compileSdk = 35
 
     defaultConfig {

@@ -1,4 +1,4 @@
-package com.example.peliselprimazo
+package com.cfilm.app
 
 import android.app.Application
 import android.app.NotificationChannel

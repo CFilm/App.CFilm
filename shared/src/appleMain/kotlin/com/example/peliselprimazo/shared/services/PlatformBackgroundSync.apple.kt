@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.shared.services
+package com.cfilm.app.shared.services
 
 actual class PlatformBackgroundSync {
     actual fun scheduleVipStatusCheck() {

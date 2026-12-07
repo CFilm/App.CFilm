@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.detail
+package com.cfilm.app.ui.screens.detail
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
@@ -22,11 +22,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
-import com.example.peliselprimazo.domain.model.ContentType
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.ui.components.AuthDialog
-import com.example.peliselprimazo.ui.components.ParticleLoading
-import com.example.peliselprimazo.ui.screens.detail.components.*
+import com.cfilm.app.domain.model.ContentType
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.ui.components.AuthDialog
+import com.cfilm.app.ui.components.ParticleLoading
+import com.cfilm.app.ui.screens.detail.components.*
 
 import android.app.Activity
 import androidx.compose.material.icons.filled.CheckCircle
@@ -37,7 +37,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
-import com.example.peliselprimazo.ui.components.SupportDialog
+import com.cfilm.app.ui.components.SupportDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

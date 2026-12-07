@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.utils
+package com.cfilm.app.ui.utils
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,8 +13,8 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import coil.ImageLoader
 import coil.request.ImageRequest
-import com.example.peliselprimazo.MainActivity
-import com.example.peliselprimazo.R
+import com.cfilm.app.MainActivity
+import com.cfilm.app.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

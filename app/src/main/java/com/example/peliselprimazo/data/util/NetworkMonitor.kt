@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.data.util
+package com.cfilm.app.data.util
 
 import android.content.Context
 import android.net.ConnectivityManager

@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.domain.model
+package com.cfilm.app.domain.model
 
 data class ServerLink(
     val serverName: String,

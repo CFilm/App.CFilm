@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.player
+package com.cfilm.app.ui.screens.player
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -27,7 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.SupportAgent
-import com.example.peliselprimazo.ui.components.SupportDialog
+import com.cfilm.app.ui.components.SupportDialog
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -56,12 +56,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import androidx.mediarouter.app.MediaRouteButton
-import com.example.peliselprimazo.data.AdsManager
-import com.example.peliselprimazo.domain.model.ContentType
-import com.example.peliselprimazo.domain.model.ServerLink
-import com.example.peliselprimazo.ui.components.ParticleLoading
-import com.example.peliselprimazo.ui.screens.player.components.VerticalProgressBar
-import com.example.peliselprimazo.ui.screens.player.components.formatMillis
+import com.cfilm.app.data.AdsManager
+import com.cfilm.app.domain.model.ContentType
+import com.cfilm.app.domain.model.ServerLink
+import com.cfilm.app.ui.components.ParticleLoading
+import com.cfilm.app.ui.screens.player.components.VerticalProgressBar
+import com.cfilm.app.ui.screens.player.components.formatMillis
 import com.google.android.gms.cast.framework.CastButtonFactory
 import kotlinx.coroutines.delay
 

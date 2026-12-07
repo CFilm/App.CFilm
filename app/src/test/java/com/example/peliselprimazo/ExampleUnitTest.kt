@@ -1,4 +1,4 @@
-package com.example.peliselprimazo
+package com.cfilm.app
 
 import org.junit.Test
 

@@ -1,8 +1,8 @@
-package com.example.peliselprimazo.data.local
+package com.cfilm.app.data.local
 
 import androidx.room.TypeConverter
-import com.example.peliselprimazo.domain.model.CastMember
-import com.example.peliselprimazo.domain.model.ServerLink
+import com.cfilm.app.domain.model.CastMember
+import com.cfilm.app.domain.model.ServerLink
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 

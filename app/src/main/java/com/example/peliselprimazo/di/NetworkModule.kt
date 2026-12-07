@@ -1,7 +1,7 @@
-package com.example.peliselprimazo.di
+package com.cfilm.app.di
 
-import com.example.peliselprimazo.BuildConfig
-import com.example.peliselprimazo.data.remote.*
+import com.cfilm.app.BuildConfig
+import com.cfilm.app.data.remote.*
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

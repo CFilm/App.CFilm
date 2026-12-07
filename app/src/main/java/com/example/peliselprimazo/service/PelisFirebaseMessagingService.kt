@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.service
+package com.cfilm.app.service
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,7 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import com.example.peliselprimazo.MainActivity
+import com.cfilm.app.MainActivity
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -62,10 +62,10 @@ class PelisFirebaseMessagingService : FirebaseMessagingService() {
             notificationManager.createNotificationChannel(channel)
         }
 
-        val appLogo = android.graphics.BitmapFactory.decodeResource(resources, com.example.peliselprimazo.R.mipmap.ic_launcher)
+        val appLogo = android.graphics.BitmapFactory.decodeResource(resources, com.cfilm.app.R.mipmap.ic_launcher)
 
         val notificationBuilder = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(com.example.peliselprimazo.R.drawable.ic_notification)
+            .setSmallIcon(com.cfilm.app.R.drawable.ic_notification)
             .setLargeIcon(appLogo)
             .setContentTitle(title)
             .setContentText(messageBody)

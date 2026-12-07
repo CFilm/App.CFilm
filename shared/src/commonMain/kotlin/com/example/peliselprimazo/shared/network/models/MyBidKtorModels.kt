@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.shared.network.models
+package com.cfilm.app.shared.network.models
 
 import kotlinx.serialization.Serializable
 

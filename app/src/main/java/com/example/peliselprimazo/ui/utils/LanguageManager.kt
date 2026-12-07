@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.utils
+package com.cfilm.app.ui.utils
 
 import android.app.Activity
 import android.content.Context

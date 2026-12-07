@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.shared.ui
+package com.cfilm.app.shared.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.example.peliselprimazo.shared.ui.theme.CFilmSharedTheme
+import com.cfilm.app.shared.ui.theme.CFilmSharedTheme
 
 @Composable
 fun CFilmSharedApp() {

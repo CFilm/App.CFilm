@@ -1,9 +1,9 @@
-package com.example.peliselprimazo.data.repository.helpers
+package com.cfilm.app.data.repository.helpers
 
 import android.util.Log
-import com.example.peliselprimazo.data.model.TmdbAlternativeTitlesResponse
-import com.example.peliselprimazo.data.remote.TmdbApi
-import com.example.peliselprimazo.domain.model.CastMember
+import com.cfilm.app.data.model.TmdbAlternativeTitlesResponse
+import com.cfilm.app.data.remote.TmdbApi
+import com.cfilm.app.domain.model.CastMember
 import javax.inject.Inject
 
 data class TmdbData(

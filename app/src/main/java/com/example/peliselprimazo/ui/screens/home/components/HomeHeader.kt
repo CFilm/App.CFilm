@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.home.components
+package com.cfilm.app.ui.screens.home.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -17,7 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import com.example.peliselprimazo.R
+import com.cfilm.app.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.peliselprimazo.ui.components.ParticleLoading
+import com.cfilm.app.ui.components.ParticleLoading
 
 import androidx.compose.material.icons.filled.SupportAgent
 

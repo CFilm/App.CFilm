@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.detail.components
+package com.cfilm.app.ui.screens.detail.components
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -26,9 +26,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.peliselprimazo.domain.model.CastMember
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.ui.components.MovieCardItem
+import com.cfilm.app.domain.model.CastMember
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.ui.components.MovieCardItem
 import java.util.Locale
 
 @Composable

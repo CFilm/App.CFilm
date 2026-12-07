@@ -1,6 +1,6 @@
-package com.example.peliselprimazo.data.extractor
+package com.cfilm.app.data.extractor
 
-import com.example.peliselprimazo.domain.repository.MovieRepository
+import com.cfilm.app.domain.repository.MovieRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 

@@ -1,6 +1,6 @@
-package com.example.peliselprimazo.data.remote
+package com.cfilm.app.data.remote
 
-import com.example.peliselprimazo.data.model.*
+import com.cfilm.app.data.model.*
 import retrofit2.http.GET
 import retrofit2.http.Query
 

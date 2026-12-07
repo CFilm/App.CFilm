@@ -1,7 +1,7 @@
-package com.example.peliselprimazo.ui.screens.home
+package com.cfilm.app.ui.screens.home
 
-import com.example.peliselprimazo.domain.model.ContentType
-import com.example.peliselprimazo.domain.model.Movie
+import com.cfilm.app.domain.model.ContentType
+import com.cfilm.app.domain.model.Movie
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

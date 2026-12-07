@@ -1,12 +1,12 @@
-package com.example.peliselprimazo.di
+package com.cfilm.app.di
 
 import android.content.Context
 import androidx.room.Room
-import com.example.peliselprimazo.data.local.PelisDatabase
-import com.example.peliselprimazo.data.local.dao.MovieDao
-import com.example.peliselprimazo.data.local.dao.SearchHistoryDao
-import com.example.peliselprimazo.data.local.dao.UserContentDao
-import com.example.peliselprimazo.data.local.dao.UserDao
+import com.cfilm.app.data.local.PelisDatabase
+import com.cfilm.app.data.local.dao.MovieDao
+import com.cfilm.app.data.local.dao.SearchHistoryDao
+import com.cfilm.app.data.local.dao.UserContentDao
+import com.cfilm.app.data.local.dao.UserDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

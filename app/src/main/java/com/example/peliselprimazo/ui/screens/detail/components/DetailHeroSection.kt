@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.detail.components
+package com.cfilm.app.ui.screens.detail.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -23,7 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.peliselprimazo.domain.model.Movie
+import com.cfilm.app.domain.model.Movie
 
 @Composable
 fun HeaderSection(movie: Movie, isServerOnline: Boolean, onPlayClick: () -> Unit) {

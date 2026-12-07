@@ -1,7 +1,7 @@
-package com.example.peliselprimazo.domain.usecase
+package com.cfilm.app.domain.usecase
 
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.domain.repository.MovieRepository
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.domain.repository.MovieRepository
 import javax.inject.Inject
 
 class GetMovieDetailUseCase @Inject constructor(

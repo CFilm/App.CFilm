@@ -1,9 +1,9 @@
-package com.example.peliselprimazo.data.local.entities
+package com.cfilm.app.data.local.entities
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import com.example.peliselprimazo.domain.model.CastMember
-import com.example.peliselprimazo.domain.model.ServerLink
+import com.cfilm.app.domain.model.CastMember
+import com.cfilm.app.domain.model.ServerLink
 
 @Entity(tableName = "movies")
 data class MovieEntity(

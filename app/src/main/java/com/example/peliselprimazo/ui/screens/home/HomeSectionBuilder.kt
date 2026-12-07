@@ -1,6 +1,6 @@
-package com.example.peliselprimazo.ui.screens.home
+package com.cfilm.app.ui.screens.home
 
-import com.example.peliselprimazo.domain.model.Movie
+import com.cfilm.app.domain.model.Movie
 import java.util.Random
 
 data class HomeSection(

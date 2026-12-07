@@ -1,11 +1,11 @@
-package com.example.peliselprimazo.data
+package com.cfilm.app.data
 
 import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import android.util.Log
-import com.example.peliselprimazo.BuildConfig
-import com.example.peliselprimazo.domain.model.ContentType
+import com.cfilm.app.BuildConfig
+import com.cfilm.app.domain.model.ContentType
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
@@ -369,7 +369,7 @@ class AdsManager @Inject constructor() {
                 notificationManager.createNotificationChannel(channel)
             }
 
-            val intent = android.content.Intent(context, com.example.peliselprimazo.MainActivity::class.java).apply {
+            val intent = android.content.Intent(context, com.cfilm.app.MainActivity::class.java).apply {
                 flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
 
@@ -380,10 +380,10 @@ class AdsManager @Inject constructor() {
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
             )
 
-            val appLogo = android.graphics.BitmapFactory.decodeResource(context.resources, com.example.peliselprimazo.R.mipmap.ic_launcher)
+            val appLogo = android.graphics.BitmapFactory.decodeResource(context.resources, com.cfilm.app.R.mipmap.ic_launcher)
 
             val builder = androidx.core.app.NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(com.example.peliselprimazo.R.drawable.ic_notification)
+                .setSmallIcon(com.cfilm.app.R.drawable.ic_notification)
                 .setLargeIcon(appLogo)
                 .setContentTitle(title)
                 .setContentText(message)

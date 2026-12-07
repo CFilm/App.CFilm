@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.data.remote
+package com.cfilm.app.data.remote
 
 import com.google.gson.JsonArray
 import retrofit2.http.GET

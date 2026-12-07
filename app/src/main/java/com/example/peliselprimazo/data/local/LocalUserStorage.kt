@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.data.local
+package com.cfilm.app.data.local
 
 import android.content.Context
 import com.google.gson.Gson

@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.data.repository
+package com.cfilm.app.data.repository
 
 import android.content.Context
 import android.util.Log
@@ -7,25 +7,25 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.map
-import com.example.peliselprimazo.BuildConfig
-import com.example.peliselprimazo.data.local.LocalUserStorage
-import com.example.peliselprimazo.data.local.dao.MovieDao
-import com.example.peliselprimazo.data.local.dao.SearchHistoryDao
-import com.example.peliselprimazo.data.local.entities.MovieEntity
-import com.example.peliselprimazo.data.local.entities.SearchHistoryEntity
-import com.example.peliselprimazo.data.model.*
-import com.example.peliselprimazo.data.remote.StreamtapeApi
-import com.example.peliselprimazo.data.remote.TmdbApi
-import com.example.peliselprimazo.data.repository.helpers.FileNameParser
-import com.example.peliselprimazo.data.repository.helpers.InternalFileInfo
-import com.example.peliselprimazo.data.repository.helpers.TmdbEnricher
-import com.example.peliselprimazo.domain.model.ContentType
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.domain.model.ServerLink
-import com.example.peliselprimazo.domain.model.User
-import com.example.peliselprimazo.domain.repository.MovieRepository
-import com.example.peliselprimazo.ui.utils.NotificationHelper
-import com.example.peliselprimazo.ui.utils.LanguageManager
+import com.cfilm.app.BuildConfig
+import com.cfilm.app.data.local.LocalUserStorage
+import com.cfilm.app.data.local.dao.MovieDao
+import com.cfilm.app.data.local.dao.SearchHistoryDao
+import com.cfilm.app.data.local.entities.MovieEntity
+import com.cfilm.app.data.local.entities.SearchHistoryEntity
+import com.cfilm.app.data.model.*
+import com.cfilm.app.data.remote.StreamtapeApi
+import com.cfilm.app.data.remote.TmdbApi
+import com.cfilm.app.data.repository.helpers.FileNameParser
+import com.cfilm.app.data.repository.helpers.InternalFileInfo
+import com.cfilm.app.data.repository.helpers.TmdbEnricher
+import com.cfilm.app.domain.model.ContentType
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.domain.model.ServerLink
+import com.cfilm.app.domain.model.User
+import com.cfilm.app.domain.repository.MovieRepository
+import com.cfilm.app.ui.utils.NotificationHelper
+import com.cfilm.app.ui.utils.LanguageManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FieldValue
@@ -923,7 +923,7 @@ class MovieRepositoryImpl @Inject constructor(
             if (m != null && !m.isFinished) {
                 toggleFinished(movieId)
             }
-            com.example.peliselprimazo.data.util.VideoCacheManager.clearVideoCache(context)
+            com.cfilm.app.data.util.VideoCacheManager.clearVideoCache(context)
         }
     }
 
@@ -931,7 +931,7 @@ class MovieRepositoryImpl @Inject constructor(
 
     override suspend fun clearCache() {
         movieDao.clearAllMovies()
-        com.example.peliselprimazo.data.util.VideoCacheManager.clearVideoCache(context)
+        com.cfilm.app.data.util.VideoCacheManager.clearVideoCache(context)
     }
 
     override fun isMovieLiked(movieId: Int): Flow<Boolean> = movieDao.getAllMovies().map { list ->
@@ -973,7 +973,7 @@ class MovieRepositoryImpl @Inject constructor(
                 "userId" to uid
             )
             firestore.collection("reports").add(report).await()
-            com.example.peliselprimazo.ui.utils.AdminNotificationHelper.sendAdminPush("Enlace Roto (ID: $movieId)", "Servidor: $serverName | FileId: $fileId")
+            com.cfilm.app.ui.utils.AdminNotificationHelper.sendAdminPush("Enlace Roto (ID: $movieId)", "Servidor: $serverName | FileId: $fileId")
         } catch (e: Exception) {
             Log.w("MovieRepository", "Firestore sync error in reportBrokenLink: ${e.message}")
         }

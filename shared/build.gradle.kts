@@ -54,7 +54,7 @@ kotlin {
 }
 
 android {
-    namespace = "com.example.peliselprimazo.shared"
+    namespace = "com.cfilm.app.shared"
     compileSdk = 35
 
     defaultConfig {

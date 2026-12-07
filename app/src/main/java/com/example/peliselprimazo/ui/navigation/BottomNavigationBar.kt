@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.navigation
+package com.cfilm.app.ui.navigation
 
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable

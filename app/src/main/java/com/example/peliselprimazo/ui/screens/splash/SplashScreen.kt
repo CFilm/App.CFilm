@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.splash
+package com.cfilm.app.ui.screens.splash
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -14,7 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.example.peliselprimazo.R
+import com.cfilm.app.R
 import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin

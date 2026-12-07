@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.data.cast
+package com.cfilm.app.data.cast
 
 import android.content.Context
 import com.google.android.gms.cast.framework.CastOptions

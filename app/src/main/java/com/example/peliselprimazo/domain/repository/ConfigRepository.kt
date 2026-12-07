@@ -1,6 +1,6 @@
-package com.example.peliselprimazo.domain.repository
+package com.cfilm.app.domain.repository
 
-import com.example.peliselprimazo.domain.model.UpdateConfig
+import com.cfilm.app.domain.model.UpdateConfig
 import kotlinx.coroutines.flow.Flow
 
 interface ConfigRepository {

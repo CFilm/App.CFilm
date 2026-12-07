@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.data.model
+package com.cfilm.app.data.model
 
 import com.google.gson.annotations.SerializedName
 

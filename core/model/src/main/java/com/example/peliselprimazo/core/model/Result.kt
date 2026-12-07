@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.core.model
+package com.cfilm.app.core.model
 
 sealed interface Result<out T> {
     data class Success<T>(val data: T) : Result<T>

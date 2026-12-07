@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.shared.ui.components
+package com.cfilm.app.shared.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box

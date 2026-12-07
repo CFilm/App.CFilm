@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.core.model
+package com.cfilm.app.core.model
 
 enum class ContentType {
     MOVIE, TV, ANIME

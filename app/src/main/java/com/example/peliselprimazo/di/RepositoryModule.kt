@@ -1,9 +1,9 @@
-package com.example.peliselprimazo.di
+package com.cfilm.app.di
 
-import com.example.peliselprimazo.data.repository.ConfigRepositoryImpl
-import com.example.peliselprimazo.data.repository.MovieRepositoryImpl
-import com.example.peliselprimazo.domain.repository.ConfigRepository
-import com.example.peliselprimazo.domain.repository.MovieRepository
+import com.cfilm.app.data.repository.ConfigRepositoryImpl
+import com.cfilm.app.data.repository.MovieRepositoryImpl
+import com.cfilm.app.domain.repository.ConfigRepository
+import com.cfilm.app.domain.repository.MovieRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

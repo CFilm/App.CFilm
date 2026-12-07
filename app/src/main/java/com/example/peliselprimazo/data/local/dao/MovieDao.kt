@@ -1,8 +1,8 @@
-package com.example.peliselprimazo.data.local.dao
+package com.cfilm.app.data.local.dao
 
 import androidx.paging.PagingSource
 import androidx.room.*
-import com.example.peliselprimazo.data.local.entities.MovieEntity
+import com.cfilm.app.data.local.entities.MovieEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao

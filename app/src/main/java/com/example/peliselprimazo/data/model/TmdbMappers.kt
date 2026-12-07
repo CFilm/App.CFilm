@@ -1,9 +1,9 @@
-package com.example.peliselprimazo.data.model
+package com.cfilm.app.data.model
 
-import com.example.peliselprimazo.core.model.CastMember
-import com.example.peliselprimazo.core.model.ContentType
-import com.example.peliselprimazo.core.model.Movie
-import com.example.peliselprimazo.core.model.ServerLink
+import com.cfilm.app.core.model.CastMember
+import com.cfilm.app.core.model.ContentType
+import com.cfilm.app.core.model.Movie
+import com.cfilm.app.core.model.ServerLink
 
 fun TmdbMovieDetail.toDomain(
     displayTitle: String,

@@ -1,7 +1,7 @@
-package com.example.peliselprimazo.domain.repository
+package com.cfilm.app.domain.repository
 
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.domain.model.User
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.domain.model.User
 import kotlinx.coroutines.flow.Flow
 import androidx.paging.PagingData
 

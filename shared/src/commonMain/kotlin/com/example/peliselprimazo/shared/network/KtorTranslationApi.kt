@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.shared.network
+package com.cfilm.app.shared.network
 
 import io.ktor.client.*
 import io.ktor.client.call.*

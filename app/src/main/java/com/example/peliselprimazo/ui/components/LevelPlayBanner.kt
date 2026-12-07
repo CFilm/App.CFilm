@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.components
+package com.cfilm.app.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable

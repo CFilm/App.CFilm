@@ -1,6 +1,6 @@
-package com.example.peliselprimazo.domain.usecase
+package com.cfilm.app.domain.usecase
 
-import com.example.peliselprimazo.domain.repository.MovieRepository
+import com.cfilm.app.domain.repository.MovieRepository
 import javax.inject.Inject
 
 class ToggleLikeUseCase @Inject constructor(

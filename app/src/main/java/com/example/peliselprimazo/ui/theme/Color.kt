@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.theme
+package com.cfilm.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

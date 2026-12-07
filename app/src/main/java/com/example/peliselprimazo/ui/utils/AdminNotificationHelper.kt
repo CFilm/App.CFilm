@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.utils
+package com.cfilm.app.ui.utils
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,7 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import com.example.peliselprimazo.MainActivity
+import com.cfilm.app.MainActivity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FirebaseFirestore
@@ -119,10 +119,10 @@ object AdminNotificationHelper {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
 
-            val appLogo = android.graphics.BitmapFactory.decodeResource(context.resources, com.example.peliselprimazo.R.mipmap.ic_launcher)
+            val appLogo = android.graphics.BitmapFactory.decodeResource(context.resources, com.cfilm.app.R.mipmap.ic_launcher)
 
             val builder = NotificationCompat.Builder(context, ADMIN_CHANNEL_ID)
-                .setSmallIcon(com.example.peliselprimazo.R.drawable.ic_notification)
+                .setSmallIcon(com.cfilm.app.R.drawable.ic_notification)
                 .setLargeIcon(appLogo)
                 .setContentTitle(title)
                 .setContentText(message)

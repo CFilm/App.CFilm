@@ -1,6 +1,6 @@
-package com.example.peliselprimazo.di
+package com.cfilm.app.di
 
-import com.example.peliselprimazo.BuildConfig
+import com.cfilm.app.BuildConfig
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.ktx.auth
 import com.google.firebase.firestore.FirebaseFirestore

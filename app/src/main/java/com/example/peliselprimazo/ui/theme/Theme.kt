@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.theme
+package com.cfilm.app.ui.theme
 
 import android.app.Activity
 import androidx.compose.material3.MaterialTheme

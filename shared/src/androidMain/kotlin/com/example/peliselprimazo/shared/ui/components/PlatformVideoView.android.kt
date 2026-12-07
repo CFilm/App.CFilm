@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.shared.ui.components
+package com.cfilm.app.shared.ui.components
 
 import android.view.ViewGroup
 import androidx.compose.runtime.*

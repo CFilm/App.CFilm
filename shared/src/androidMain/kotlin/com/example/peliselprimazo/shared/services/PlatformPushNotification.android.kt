@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.shared.services
+package com.cfilm.app.shared.services
 
 import android.content.Context
 import com.google.firebase.messaging.FirebaseMessaging

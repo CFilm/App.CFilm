@@ -1,7 +1,7 @@
-package com.example.peliselprimazo.data.local.dao
+package com.cfilm.app.data.local.dao
 
 import androidx.room.*
-import com.example.peliselprimazo.data.local.entities.SearchHistoryEntity
+import com.cfilm.app.data.local.entities.SearchHistoryEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao

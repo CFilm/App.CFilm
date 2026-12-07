@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.shared.db
+package com.cfilm.app.shared.db
 
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.native.NativeSqliteDriver

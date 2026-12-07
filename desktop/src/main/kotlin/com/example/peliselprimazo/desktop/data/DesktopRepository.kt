@@ -1,10 +1,10 @@
-package com.example.peliselprimazo.desktop.data
+package com.cfilm.app.desktop.data
 
-import com.example.peliselprimazo.data.model.*
-import com.example.peliselprimazo.data.repository.helpers.FileNameParser
-import com.example.peliselprimazo.domain.model.ContentType
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.domain.model.ServerLink
+import com.cfilm.app.data.model.*
+import com.cfilm.app.data.repository.helpers.FileNameParser
+import com.cfilm.app.domain.model.ContentType
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.domain.model.ServerLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll

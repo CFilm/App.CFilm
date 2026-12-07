@@ -1,16 +1,16 @@
-package com.example.peliselprimazo.shared.data.local
+package com.cfilm.app.shared.data.local
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
-import com.example.peliselprimazo.domain.model.CastMember
-import com.example.peliselprimazo.domain.model.ContentType
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.domain.model.ServerLink
-import com.example.peliselprimazo.domain.model.User
-import com.example.peliselprimazo.shared.db.MovieEntity
-import com.example.peliselprimazo.shared.db.PelisDatabase
-import com.example.peliselprimazo.shared.network.KtorClientFactory
+import com.cfilm.app.domain.model.CastMember
+import com.cfilm.app.domain.model.ContentType
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.domain.model.ServerLink
+import com.cfilm.app.domain.model.User
+import com.cfilm.app.shared.db.MovieEntity
+import com.cfilm.app.shared.db.PelisDatabase
+import com.cfilm.app.shared.network.KtorClientFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow

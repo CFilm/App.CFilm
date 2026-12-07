@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
-    <style name="Theme.PelisElPrimazo" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.CFilm" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:statusBarColor">#000000</item>
         <item name="android:windowBackground">#000000</item>
         <item name="mediaRouteTheme">@style/Theme.MediaRouter</item>
@@ -9,6 +9,6 @@
     <!-- Post-splash theme -->
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#000000</item>
-        <item name="postSplashScreenTheme">@style/Theme.PelisElPrimazo</item>
+        <item name="postSplashScreenTheme">@style/Theme.CFilm</item>
     </style>
 </resources>

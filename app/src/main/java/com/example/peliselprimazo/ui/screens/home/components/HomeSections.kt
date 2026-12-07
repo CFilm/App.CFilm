@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.screens.home.components
+package com.cfilm.app.ui.screens.home.components
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
@@ -19,15 +19,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import com.example.peliselprimazo.ui.utils.SectionTitleTranslator
+import com.cfilm.app.ui.utils.SectionTitleTranslator
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.peliselprimazo.domain.model.Movie
-import com.example.peliselprimazo.ui.components.MovieCardItem
-import com.example.peliselprimazo.ui.components.VerticalMovieGrid
-import com.example.peliselprimazo.ui.components.WatchingCardItem
-import com.example.peliselprimazo.ui.screens.home.HomeSection
+import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.ui.components.MovieCardItem
+import com.cfilm.app.ui.components.VerticalMovieGrid
+import com.cfilm.app.ui.components.WatchingCardItem
+import com.cfilm.app.ui.screens.home.HomeSection
 
 @Composable
 fun HomeSectionsContent(

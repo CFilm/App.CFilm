@@ -1,7 +1,7 @@
-package com.example.peliselprimazo.domain.usecase
+package com.cfilm.app.domain.usecase
 
-import com.example.peliselprimazo.data.extractor.StreamExtractorFactory
-import com.example.peliselprimazo.domain.repository.MovieRepository
+import com.cfilm.app.data.extractor.StreamExtractorFactory
+import com.cfilm.app.domain.repository.MovieRepository
 import javax.inject.Inject
 
 data class StreamResult(

@@ -1,4 +1,4 @@
-package com.example.peliselprimazo.ui.utils
+package com.cfilm.app.ui.utils
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,8 +14,8 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.example.peliselprimazo.MainActivity
-import com.example.peliselprimazo.R
+import com.cfilm.app.MainActivity
+import com.cfilm.app.R
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
