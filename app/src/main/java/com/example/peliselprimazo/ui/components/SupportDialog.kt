@@ -1,36 +1,71 @@
 package com.cfilm.app.ui.components
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.cfilm.app.ui.utils.AdminNotificationHelper
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+
+data class SupportTicket(
+    val ticketId: String = "",
+    val userId: String = "",
+    val userName: String = "",
+    val userEmail: String = "",
+    val isGuest: Boolean = false,
+    val authProvider: String = "",
+    val lastMessage: String = "",
+    val updatedAt: Long = 0L
+)
+
+data class SupportMessage(
+    val id: String = "",
+    val senderId: String = "",
+    val senderName: String = "",
+    val text: String = "",
+    val timestamp: Long = 0L,
+    val isAdmin: Boolean = false
+)
 
 @Composable
 fun SupportDialog(
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
-    var issueDescription by remember { mutableStateOf("") }
-    var sentSuccess by remember { mutableStateOf(false) }
-    val scrollState = rememberScrollState()
+    val auth = remember { FirebaseAuth.getInstance() }
+    var uid by remember { mutableStateOf(auth.currentUser?.uid) }
+    var authError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        if (auth.currentUser == null) {
+            try {
+                auth.signInAnonymously().await()
+                uid = auth.currentUser?.uid
+            } catch (e: Exception) {
+                authError = "No se pudo iniciar sesión de invitado: ${e.message}"
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -38,131 +73,278 @@ fun SupportDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .wrapContentHeight()
+                .fillMaxWidth(0.94f)
+                .fillMaxHeight(0.88f)
                 .padding(vertical = 12.dp),
             shape = RoundedCornerShape(28.dp),
             color = Color(0xFF141414),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
         ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(scrollState)
-                    .padding(20.dp)
-                    .fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Surface(
-                    modifier = Modifier.size(64.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.SupportAgent,
-                            contentDescription = null,
-                            modifier = Modifier.size(32.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = "Soporte y Reporte de Fallas",
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black
-                )
-
-                Text(
-                    text = "¿El servidor se cayó, un video se traba o encontraste un error? Cuéntanos por WhatsApp y lo solucionaremos de inmediato.",
-                    color = Color.Gray,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
-                )
-
-                if (sentSuccess) {
+            Column(modifier = Modifier.padding(16.dp).fillMaxSize()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.SupportAgent,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "¡Gracias! Abríendo WhatsApp para enviar tu reporte...",
-                        color = Color(0xFF00E676),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 16.dp)
-                    )
-                } else {
-                    OutlinedTextField(
-                        value = issueDescription,
-                        onValueChange = { issueDescription = it },
-                        placeholder = { Text("Ej. El servidor de la película X se traba / no carga...", color = Color.Gray) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(120.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = Color(0xFF333333)
-                        )
+                        text = "Soporte CFilm",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black
                     )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, Color.Gray)
-                    ) {
-                        Text("Cancelar", color = Color.White, fontWeight = FontWeight.Bold)
+                when {
+                    authError != null -> Text(authError!!, color = Color(0xFFFF5252), fontSize = 13.sp)
+                    uid == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
+                    AdminNotificationHelper.isUserAdmin(auth.currentUser?.email) -> AdminInboxView()
+                    else -> ChatConversationView(ticketId = uid!!, isAdminView = false)
+                }
+            }
+        }
+    }
+}
 
-                    if (!sentSuccess) {
-                        Button(
-                            onClick = {
-                                val reportText = if (issueDescription.isNotBlank()) issueDescription.trim() else "Reporte de falla / problema en la reproducción"
-                                val whatsappNumber = "525629865739"
-                                val textMessage = "Hola soporte CFilm, quiero reportar el siguiente problema:\n\n$reportText"
-                                val url = "https://api.whatsapp.com/send?phone=$whatsappNumber&text=${Uri.encode(textMessage)}"
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                try {
-                                    context.startActivity(intent)
-                                    sentSuccess = true
-                                } catch (_: Exception) {
-                                    try {
-                                        context.startActivity(Intent.createChooser(intent, "Enviar reporte vía..."))
-                                        sentSuccess = true
-                                    } catch (_: Exception) {}
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Chat,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
+@Composable
+private fun AdminInboxView() {
+    var tickets by remember { mutableStateOf<List<SupportTicket>>(emptyList()) }
+    var selected by remember { mutableStateOf<SupportTicket?>(null) }
+
+    DisposableEffect(Unit) {
+        val registration = FirebaseFirestore.getInstance()
+            .collection("support_tickets")
+            .addSnapshotListener { snapshots, _ ->
+                if (snapshots != null) {
+                    tickets = snapshots.documents.map { doc ->
+                        SupportTicket(
+                            ticketId = doc.id,
+                            userId = doc.getString("userId") ?: doc.id,
+                            userName = doc.getString("userName") ?: "",
+                            userEmail = doc.getString("userEmail") ?: doc.getString("email") ?: "",
+                            isGuest = doc.getBoolean("isGuest") ?: false,
+                            authProvider = doc.getString("authProvider") ?: "",
+                            lastMessage = doc.getString("lastMessage") ?: "",
+                            updatedAt = doc.getLong("updatedAt") ?: 0L
+                        )
+                    }.sortedByDescending { it.updatedAt }
+                }
+            }
+        onDispose { registration.remove() }
+    }
+
+    val current = selected
+    if (current != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { selected = null }) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = Color.White)
+            }
+            Column {
+                Text(
+                    text = current.userName.ifBlank { if (current.isGuest) "Invitado" else "Usuario" },
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = listOf(
+                        current.userEmail.ifBlank { "Sin correo" },
+                        current.authProvider.ifBlank { if (current.isGuest) "anonymous" else "email" },
+                        "ID: ${current.userId.take(8)}"
+                    ).joinToString(" · "),
+                    color = Color.Gray,
+                    fontSize = 11.sp
+                )
+            }
+        }
+        ChatConversationView(ticketId = current.ticketId, isAdminView = true)
+    } else if (tickets.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("No hay mensajes de soporte todavía.", color = Color.Gray)
+        }
+    } else {
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            items(tickets) { ticket ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selected = ticket }
+                        .padding(vertical = 10.dp)
+                ) {
+                    Text(
+                        text = ticket.userName.ifBlank { if (ticket.isGuest) "Invitado" else "Usuario" },
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = listOf(
+                            ticket.userEmail.ifBlank { "Sin correo" },
+                            ticket.authProvider.ifBlank { if (ticket.isGuest) "anonymous" else "email" },
+                            "ID: ${ticket.userId.take(8)}"
+                        ).joinToString(" · "),
+                        color = Color.Gray,
+                        fontSize = 11.sp
+                    )
+                    if (ticket.lastMessage.isNotBlank()) {
+                        Text(ticket.lastMessage, color = Color.LightGray, fontSize = 13.sp, maxLines = 2)
+                    }
+                }
+                HorizontalDivider(color = Color(0xFF2A2A2A))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatConversationView(ticketId: String, isAdminView: Boolean) {
+    val auth = remember { FirebaseAuth.getInstance() }
+    val firestore = remember { FirebaseFirestore.getInstance() }
+    val scope = rememberCoroutineScope()
+    var messages by remember(ticketId) { mutableStateOf<List<SupportMessage>>(emptyList()) }
+    var input by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(ticketId) {
+        val registration = firestore.collection("support_tickets")
+            .document(ticketId)
+            .collection("messages")
+            .addSnapshotListener { snapshots, _ ->
+                if (snapshots != null) {
+                    messages = snapshots.documents.map { doc ->
+                        SupportMessage(
+                            id = doc.id,
+                            senderId = doc.getString("senderId") ?: "",
+                            senderName = doc.getString("senderName") ?: "",
+                            text = doc.getString("text") ?: doc.getString("message") ?: "",
+                            timestamp = doc.getLong("timestamp") ?: 0L,
+                            isAdmin = doc.getBoolean("isAdmin") ?: false
+                        )
+                    }.sortedBy { it.timestamp }
+                }
+            }
+        onDispose { registration.remove() }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            items(messages) { message ->
+                val mine = message.isAdmin == isAdminView
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.82f)
+                            .background(
+                                if (mine) Color(0xFF1D91C1) else Color(0xFF262626),
+                                RoundedCornerShape(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Enviar WhatsApp", color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                            .padding(10.dp)
+                    ) {
+                        Text(message.text, color = Color.White, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+
+        if (error != null) {
+            Text(error!!, color = Color(0xFFFF5252), fontSize = 12.sp)
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = { Text("Escribe tu mensaje...", color = Color.Gray) },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = Color(0xFF333333)
+                )
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
+                enabled = input.isNotBlank() && !sending,
+                onClick = {
+                    val text = input.trim()
+                    scope.launch {
+                        sending = true
+                        error = null
+                        try {
+                            if (auth.currentUser == null) {
+                                auth.signInAnonymously().await()
+                            }
+                            val user = auth.currentUser
+                                ?: throw IllegalStateException("Sin sesión de Firebase")
+                            val now = System.currentTimeMillis()
+                            val senderName = when {
+                                isAdminView -> "Soporte CFilm"
+                                user.isAnonymous -> user.displayName ?: "Invitado"
+                                else -> user.displayName ?: "Usuario"
+                            }
+                            val ticketRef = firestore.collection("support_tickets").document(ticketId)
+
+                            ticketRef.collection("messages").add(
+                                mapOf(
+                                    "senderId" to user.uid,
+                                    "senderName" to senderName,
+                                    "text" to text,
+                                    "message" to text,
+                                    "timestamp" to now,
+                                    "isAdmin" to isAdminView,
+                                    "read" to false
+                                )
+                            ).await()
+
+                            if (!isAdminView) {
+                                val existing = ticketRef.get().await()
+                                val ticketData = mutableMapOf<String, Any>(
+                                    "ticketId" to ticketId,
+                                    "userId" to user.uid,
+                                    "userName" to senderName,
+                                    "isGuest" to user.isAnonymous,
+                                    "authProvider" to if (user.isAnonymous) "anonymous" else "email",
+                                    "lastMessage" to text,
+                                    "updatedAt" to now,
+                                    "status" to "open",
+                                    "read" to false
+                                )
+                                val email = user.email?.trim().orEmpty()
+                                if (email.isNotBlank()) {
+                                    ticketData["email"] = email
+                                    ticketData["userEmail"] = email
+                                }
+                                if (!existing.exists()) {
+                                    ticketData["createdAt"] = now
+                                }
+                                ticketRef.set(ticketData, SetOptions.merge()).await()
+                                AdminNotificationHelper.sendAdminPush(senderName, text)
+                            } else {
+                                ticketRef.set(
+                                    mapOf("lastMessage" to text, "updatedAt" to now),
+                                    SetOptions.merge()
+                                ).await()
+                            }
+                            input = ""
+                        } catch (e: Exception) {
+                            error = "No se pudo enviar: ${e.message}"
+                        } finally {
+                            sending = false
                         }
                     }
-                }
+                },
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Default.Send, contentDescription = "Enviar", tint = Color.White)
             }
         }
     }
