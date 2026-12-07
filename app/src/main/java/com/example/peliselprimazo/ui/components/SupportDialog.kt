@@ -36,7 +36,11 @@ data class SupportTicket(
     val isGuest: Boolean = false,
     val authProvider: String = "",
     val lastMessage: String = "",
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val status: String = "open",
+    val createdAt: Long = 0L,
+    val expiresAt: Long = 0L,
+    val sessionId: Long = 0L
 )
 
 data class SupportMessage(
@@ -130,7 +134,11 @@ private fun AdminInboxView() {
                             isGuest = doc.getBoolean("isGuest") ?: false,
                             authProvider = doc.getString("authProvider") ?: "",
                             lastMessage = doc.getString("lastMessage") ?: "",
-                            updatedAt = doc.getLong("updatedAt") ?: 0L
+                            updatedAt = doc.getLong("updatedAt") ?: 0L,
+                            status = doc.getString("status") ?: "open",
+                            createdAt = doc.getLong("createdAt") ?: 0L,
+                            expiresAt = doc.getLong("expiresAt") ?: 0L,
+                            sessionId = doc.getLong("sessionId") ?: 0L
                         )
                     }.sortedByDescending { it.updatedAt }
                 }
@@ -189,6 +197,16 @@ private fun AdminInboxView() {
                         color = Color.Gray,
                         fontSize = 11.sp
                     )
+                    Text(
+                        text = when {
+                            ticket.status == "closed" -> "Cerrado por admin"
+                            ticket.expiresAt in 1..System.currentTimeMillis() -> "Vencido (24 h)"
+                            ticket.expiresAt > 0L -> "Abierto · vence en ${((ticket.expiresAt - System.currentTimeMillis()) / 3600000L).coerceAtLeast(0L)} h"
+                            else -> "Abierto"
+                        },
+                        color = Color(0xFF1D91C1),
+                        fontSize = 11.sp
+                    )
                     if (ticket.lastMessage.isNotBlank()) {
                         Text(ticket.lastMessage, color = Color.LightGray, fontSize = 13.sp, maxLines = 2)
                     }
@@ -208,6 +226,23 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean) {
     var input by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var ticketStatus by remember(ticketId) { mutableStateOf("open") }
+    var ticketExpiresAt by remember(ticketId) { mutableStateOf(0L) }
+    var ticketSessionId by remember(ticketId) { mutableStateOf(0L) }
+    val chatClosed = ticketStatus == "closed" ||
+        (ticketExpiresAt in 1..System.currentTimeMillis())
+
+    DisposableEffect(ticketId) {
+        val registration = firestore.collection("support_tickets").document(ticketId)
+            .addSnapshotListener { snapshot, _ ->
+                if (snapshot != null && snapshot.exists()) {
+                    ticketStatus = snapshot.getString("status") ?: "open"
+                    ticketExpiresAt = snapshot.getLong("expiresAt") ?: 0L
+                    ticketSessionId = snapshot.getLong("sessionId") ?: 0L
+                }
+            }
+        onDispose { registration.remove() }
+    }
 
     DisposableEffect(ticketId) {
         val registration = firestore.collection("support_tickets")
@@ -226,11 +261,55 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean) {
                         )
                     }.sortedBy { it.timestamp }
                 }
+                if (ticketSessionId > 0L) {
+                    messages = messages.filter { it.timestamp >= ticketSessionId }
+                }
             }
         onDispose { registration.remove() }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        if (chatClosed) {
+            Text(
+                text = if (ticketStatus == "closed") {
+                    if (isAdminView) "Chat cerrado." else "Este chat fue cerrado. Escribe para abrir uno nuevo."
+                } else {
+                    if (isAdminView) "Chat vencido (24 horas)." else "Este chat venció a las 24 horas. Escribe para abrir uno nuevo."
+                },
+                color = Color(0xFFFFB74D),
+                fontSize = 12.sp
+            )
+        } else if (ticketExpiresAt > 0L) {
+            Text(
+                text = "Chat abierto · vence en ${((ticketExpiresAt - System.currentTimeMillis()) / 3600000L).coerceAtLeast(0L)} h",
+                color = Color.Gray,
+                fontSize = 12.sp
+            )
+        }
+        if (isAdminView && !chatClosed) {
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        try {
+                            firestore.collection("support_tickets").document(ticketId).set(
+                                mapOf(
+                                    "status" to "closed",
+                                    "closedAt" to System.currentTimeMillis(),
+                                    "closedBy" to (auth.currentUser?.email ?: auth.currentUser?.uid ?: "admin"),
+                                    "updatedAt" to System.currentTimeMillis()
+                                ),
+                                SetOptions.merge()
+                            ).await()
+                        } catch (e: Exception) {
+                            error = "No se pudo cerrar: ${e.message}"
+                        }
+                    }
+                },
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text("Cerrar chat", color = Color(0xFFFF5252))
+            }
+        }
         LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
             items(messages) { message ->
                 val mine = message.isAdmin == isAdminView
@@ -273,7 +352,7 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean) {
             )
             Spacer(modifier = Modifier.width(8.dp))
             Button(
-                enabled = input.isNotBlank() && !sending,
+                enabled = input.isNotBlank() && !sending && !(isAdminView && chatClosed),
                 onClick = {
                     val text = input.trim()
                     scope.launch {
@@ -292,6 +371,16 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean) {
                                 else -> user.displayName ?: "Usuario"
                             }
                             val ticketRef = firestore.collection("support_tickets").document(ticketId)
+                            val existingBefore = if (isAdminView) null else ticketRef.get().await()
+                            val previousStatus = existingBefore?.getString("status") ?: "open"
+                            val previousExpiresAt = existingBefore?.getLong("expiresAt") ?: 0L
+                            val startNewSession = !isAdminView && (
+                                existingBefore?.exists() != true ||
+                                    previousStatus == "closed" ||
+                                    previousExpiresAt in 1..now
+                                )
+                            val sessionId = if (startNewSession) now
+                                else existingBefore?.getLong("sessionId") ?: existingBefore?.getLong("createdAt") ?: now
 
                             ticketRef.collection("messages").add(
                                 mapOf(
@@ -300,13 +389,14 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean) {
                                     "text" to text,
                                     "message" to text,
                                     "timestamp" to now,
+                                    "sessionId" to sessionId,
                                     "isAdmin" to isAdminView,
                                     "read" to false
                                 )
                             ).await()
 
                             if (!isAdminView) {
-                                val existing = ticketRef.get().await()
+                                val existing = existingBefore ?: ticketRef.get().await()
                                 val ticketData = mutableMapOf<String, Any>(
                                     "ticketId" to ticketId,
                                     "userId" to user.uid,
@@ -323,8 +413,16 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean) {
                                     ticketData["email"] = email
                                     ticketData["userEmail"] = email
                                 }
-                                if (!existing.exists()) {
+                                if (startNewSession) {
                                     ticketData["createdAt"] = now
+                                    ticketData["expiresAt"] = now + 24L * 60L * 60L * 1000L
+                                    ticketData["sessionId"] = sessionId
+                                    ticketData["closedAt"] = 0L
+                                    ticketData["closedBy"] = ""
+                                } else if ((existing.getLong("expiresAt") ?: 0L) == 0L) {
+                                    val created = existing.getLong("createdAt") ?: now
+                                    ticketData["expiresAt"] = created + 24L * 60L * 60L * 1000L
+                                    ticketData["sessionId"] = sessionId
                                 }
                                 ticketRef.set(ticketData, SetOptions.merge()).await()
                                 AdminNotificationHelper.sendAdminPush(senderName, text)
