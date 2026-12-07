@@ -57,6 +57,9 @@ class PlayerViewModel @Inject constructor(
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     private var currentMovieId: Int? = null
+    private var lastServerName: String? = null
+    private var lastFileId: String? = null
+    private var lastMovieId: Int? = null
 
     init {
         val serverName: String? = savedStateHandle["serverName"]
@@ -80,6 +83,9 @@ class PlayerViewModel @Inject constructor(
         preloadedAdUrl: String? = null
     ) {
         currentMovieId = movieId
+        lastServerName = serverName
+        lastFileId = fileId
+        lastMovieId = movieId
         viewModelScope.launch {
             val currentState = _uiState.value
             
@@ -99,7 +105,7 @@ class PlayerViewModel @Inject constructor(
                 }
 
                 val validPreloaded = if (!preloadedUrl.isNullOrBlank() && preloadedUrl != "null") preloadedUrl else null
-                val streamResult = getStreamUrlUseCase(serverName, fileId)
+                val streamResult = getStreamUrlUseCase(serverName, fileId, movie.contentType)
                 val videoUrlToLoad = validPreloaded ?: streamResult.url
                 val headers = if (validPreloaded != null) emptyMap<String, String>() else streamResult.headers
                 Log.d(tag, "Loading video: server=$serverName, fileId=$fileId, preloadedUrl=$preloadedUrl, videoUrlToLoad=$videoUrlToLoad")
@@ -140,27 +146,32 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun findNextEpisode(movie: Movie, current: ServerLink?): ServerLink? {
-        if (current == null || current.episode == null) return null
+        val currEp = current?.episode ?: return null
+        val currSeason = current?.season
+        val currServer = current?.serverName
         val nextInSameServer = movie.serverLinks
-            .filter { it.season == current.season && it.serverName == current.serverName }
-            .find { it.episode == current.episode + 1 }
+            .filter { it.season == currSeason && it.serverName == currServer }
+            .find { it.episode == currEp + 1 }
         if (nextInSameServer != null) return nextInSameServer
         val nextInAnyServer = movie.serverLinks
-            .filter { it.season == current.season }
-            .find { it.episode == current.episode + 1 }
+            .filter { it.season == currSeason }
+            .find { it.episode == currEp + 1 }
         if (nextInAnyServer != null) return nextInAnyServer
         return null
     }
 
     private fun findPreviousEpisode(movie: Movie, current: ServerLink?): ServerLink? {
-        if (current == null || current.episode == null || current.episode <= 1) return null
+        val currEp = current?.episode ?: return null
+        if (currEp <= 1) return null
+        val currSeason = current?.season
+        val currServer = current?.serverName
         val prevInSameServer = movie.serverLinks
-            .filter { it.season == current.season && it.serverName == current.serverName }
-            .find { it.episode == current.episode - 1 }
+            .filter { it.season == currSeason && it.serverName == currServer }
+            .find { it.episode == currEp - 1 }
         if (prevInSameServer != null) return prevInSameServer
         val prevInAnyServer = movie.serverLinks
-            .filter { it.season == current.season }
-            .find { it.episode == current.episode - 1 }
+            .filter { it.season == currSeason }
+            .find { it.episode == currEp - 1 }
         if (prevInAnyServer != null) return prevInAnyServer
         return null
     }
@@ -178,7 +189,21 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun onPlaybackError() {
-        _uiState.value = PlayerUiState.Error("Error de reproducción (Servidor fuera de línea o sin conexión)")
+    fun onPlaybackError(errorMessage: String? = null) {
+        val message = if (!errorMessage.isNullOrBlank()) {
+            errorMessage
+        } else {
+            "Error al reproducir el video"
+        }
+        _uiState.value = PlayerUiState.Error(message)
+    }
+
+    fun retry() {
+        val s = lastServerName
+        val f = lastFileId
+        if (s != null && f != null) {
+            _uiState.value = PlayerUiState.Loading
+            loadVideo(s, f, lastMovieId)
+        }
     }
 }

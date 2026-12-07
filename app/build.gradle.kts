@@ -24,8 +24,8 @@ android {
         applicationId = "com.example.peliselprimazo"
         minSdk = 24
         targetSdk = 35
-        versionCode = 25
-        versionName = "2.5.0"
+        versionCode = 26
+        versionName = "2.5.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -35,6 +35,12 @@ android {
         buildConfigField("String", "JELLYFIN_API_KEY", "\"${secrets["JELLYFIN_API_KEY"] ?: ""}\"")
         buildConfigField("String", "STREAMTAPE_LOGIN", "\"${secrets["STREAMTAPE_LOGIN"] ?: ""}\"")
         buildConfigField("String", "STREAMTAPE_KEY", "\"${secrets["STREAMTAPE_KEY"] ?: ""}\"")
+        buildConfigField("String", "STREAMTAPE_LOGIN_MOVIES", "\"${secrets["STREAMTAPE_LOGIN_MOVIES"] ?: secrets["STREAMTAPE_LOGIN"] ?: ""}\"")
+        buildConfigField("String", "STREAMTAPE_KEY_MOVIES", "\"${secrets["STREAMTAPE_KEY_MOVIES"] ?: secrets["STREAMTAPE_KEY"] ?: ""}\"")
+        buildConfigField("String", "STREAMTAPE_LOGIN_SERIES", "\"${secrets["STREAMTAPE_LOGIN_SERIES"] ?: secrets["STREAMTAPE_LOGIN"] ?: ""}\"")
+        buildConfigField("String", "STREAMTAPE_KEY_SERIES", "\"${secrets["STREAMTAPE_KEY_SERIES"] ?: secrets["STREAMTAPE_KEY"] ?: ""}\"")
+        buildConfigField("String", "STREAMTAPE_LOGIN_ANIME", "\"${secrets["STREAMTAPE_LOGIN_ANIME"] ?: secrets["STREAMTAPE_LOGIN"] ?: ""}\"")
+        buildConfigField("String", "STREAMTAPE_KEY_ANIME", "\"${secrets["STREAMTAPE_KEY_ANIME"] ?: secrets["STREAMTAPE_KEY"] ?: ""}\"")
         buildConfigField("String", "SUPPORT_EMAIL", "\"${secrets["SUPPORT_EMAIL"] ?: "alejandropalma058@gmail.com"}\"")
     }
 
@@ -53,6 +59,7 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+        freeCompilerArgs += listOf("-language-version=1.9", "-Xskip-metadata-version-check")
     }
     buildFeatures {
         compose = true
@@ -61,9 +68,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":shared"))
     implementation(project(":core:model"))
-    implementation(project(":core:database"))
-    implementation(project(":core:network"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
@@ -78,16 +84,15 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.compose.material.icons.extended)
     
-    // Hilt
+    // Hilt & Koin DI
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.navigation.compose)
-    
-    // Networking
-    implementation(libs.retrofit)
-    implementation(libs.retrofit.gson)
-    implementation(libs.okhttp)
-    implementation(libs.okhttp.logging)
+    implementation(libs.koin.core)
+    implementation(libs.koin.android)
+    implementation(libs.koin.compose)
+    implementation(libs.kotlinx.serialization.json)
+    implementation("com.google.code.gson:gson:2.10.1")
     
     // Media & Images
     implementation(libs.androidx.media3.exoplayer)
@@ -99,12 +104,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.lottie.compose)
     
-    // Storage
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    implementation(libs.androidx.room.paging)
-    ksp(libs.androidx.room.compiler)
-
+    // Storage (SQLDelight via :shared)
     // Paging
     implementation(libs.androidx.paging.runtime)
     implementation(libs.androidx.paging.compose)
