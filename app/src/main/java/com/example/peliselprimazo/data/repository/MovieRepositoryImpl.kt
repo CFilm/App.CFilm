@@ -453,15 +453,21 @@ class MovieRepositoryImpl @Inject constructor(
                     val tmdbLang = LanguageManager.getTmdbLanguageCode(context)
                     val tmdbData = tmdbEnricher.fetchTmdbData(primaryInfo, maxSeason, tmdbLang)
                     if (tmdbData != null) {
-                        title = tmdbData.title
-                        overview = tmdbData.overview
-                        posterUrl = tmdbData.posterUrl ?: posterUrl
-                        backdropUrl = tmdbData.backdropUrl ?: backdropUrl
-                        rating = tmdbData.rating
-                        genres = tmdbData.genres
-                        trailerUrl = tmdbData.trailerUrl
-                        cast = tmdbData.cast
-                        duration = tmdbData.duration
+                        // Cambiar el idioma de la app no debe cambiar título ni portada:
+                        // TMDB solo rellena lo que falte, nunca pisa metadatos ya guardados.
+                        if (title.isBlank() || title.equals(primaryInfo.cleanTitle, ignoreCase = true)) {
+                            title = tmdbData.title
+                        }
+                        if (overview.isBlank() || overview == "Cargando metadatos..." || overview == "Contenido disponible.") {
+                            overview = tmdbData.overview
+                        }
+                        if (posterUrl.isNullOrBlank()) posterUrl = tmdbData.posterUrl
+                        if (backdropUrl.isNullOrBlank()) backdropUrl = tmdbData.backdropUrl
+                        if (rating == 0.0) rating = tmdbData.rating
+                        if (genres.isEmpty()) genres = tmdbData.genres
+                        if (trailerUrl.isNullOrBlank()) trailerUrl = tmdbData.trailerUrl
+                        if (cast.isEmpty()) cast = tmdbData.cast
+                        if (duration.isNullOrBlank()) duration = tmdbData.duration
                     }
                 } catch (e: Exception) {
                     Log.w("PrimazoSync", "Error enriching single movieId=$movieId: ${e.message}")
@@ -667,15 +673,25 @@ class MovieRepositoryImpl @Inject constructor(
                                     val tmdbLang = LanguageManager.getTmdbLanguageCode(context)
                                     val tmdbData = tmdbEnricher.fetchTmdbData(primaryInfo, maxSeason, tmdbLang)
                                     tmdbData?.let { data ->
-                                        title = data.title
-                                        overview = data.overview
-                                        posterUrl = data.posterUrl ?: posterUrl
-                                        backdropUrl = data.backdropUrl ?: backdropUrl
-                                        rating = data.rating
-                                        genres = data.genres
-                                        trailerUrl = data.trailerUrl
-                                        cast = data.cast
-                                        duration = data.duration
+                                        // Igual que en el detalle: el refresh (p. ej. al cambiar
+                                        // idioma) solo rellena huecos, no cambia título/portada.
+                                        if (existing == null || title.isBlank() ||
+                                            title.equals(primaryInfo.cleanTitle, ignoreCase = true)
+                                        ) {
+                                            title = data.title
+                                        }
+                                        if (overview.isBlank() || overview == "Cargando metadatos..." ||
+                                            overview == "Contenido disponible."
+                                        ) {
+                                            overview = data.overview
+                                        }
+                                        if (posterUrl.isNullOrBlank()) posterUrl = data.posterUrl
+                                        if (backdropUrl.isNullOrBlank()) backdropUrl = data.backdropUrl
+                                        if (rating == 0.0) rating = data.rating
+                                        if (genres.isEmpty()) genres = data.genres
+                                        if (trailerUrl.isNullOrBlank()) trailerUrl = data.trailerUrl
+                                        if (cast.isEmpty()) cast = data.cast
+                                        if (duration.isNullOrBlank()) duration = data.duration
                                     }
                                 } catch (e: Exception) {
                                     Log.e("PrimazoSync", "Error enriqueciendo ${primaryInfo.cleanTitle}: ${e.message}")
