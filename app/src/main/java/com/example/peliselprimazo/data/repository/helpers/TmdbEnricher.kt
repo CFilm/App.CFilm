@@ -24,17 +24,34 @@ class TmdbEnricher @Inject constructor(
 ) {
     suspend fun fetchTmdbData(info: InternalFileInfo, maxSeason: Int? = null, language: String = "es-MX"): TmdbData? {
         return try {
-            val id = if (info.isTv || info.isAnime) {
-                tmdbApi.searchTv(info.cleanTitle, info.year, language).results.firstOrNull()?.id
-                    ?: tmdbApi.searchTv(info.cleanTitle, info.year, "en-US").results.firstOrNull()?.id
-                    ?: tmdbApi.searchTv(info.cleanTitle, info.year, "ja-JP").results.firstOrNull()?.id
-            } else {
-                tmdbApi.searchMovie(info.cleanTitle, info.year, language).results.firstOrNull()?.id
-                    ?: tmdbApi.searchMovie(info.cleanTitle, info.year, "en-US").results.firstOrNull()?.id
-                    ?: tmdbApi.searchMovie(info.cleanTitle, info.year, "ja-JP").results.firstOrNull()?.id
-            } ?: return null
+            suspend fun searchTvId(year: String?): Int? =
+                tmdbApi.searchTv(info.cleanTitle, year, language).results.firstOrNull()?.id
+                    ?: tmdbApi.searchTv(info.cleanTitle, year, "en-US").results.firstOrNull()?.id
+                    ?: tmdbApi.searchTv(info.cleanTitle, year, "ja-JP").results.firstOrNull()?.id
 
-            if (info.isTv || info.isAnime) {
+            suspend fun searchMovieId(year: String?): Int? =
+                tmdbApi.searchMovie(info.cleanTitle, year, language).results.firstOrNull()?.id
+                    ?: tmdbApi.searchMovie(info.cleanTitle, year, "en-US").results.firstOrNull()?.id
+                    ?: tmdbApi.searchMovie(info.cleanTitle, year, "ja-JP").results.firstOrNull()?.id
+
+            // Una película de anime puede venir clasificada como anime/serie:
+            // si no aparece como TV, se busca como película (y al revés).
+            var resultIsTv = info.isTv || info.isAnime
+            var id = if (resultIsTv) searchTvId(info.year) else searchMovieId(info.year)
+            if (id == null && info.year != null) {
+                id = if (resultIsTv) searchTvId(null) else searchMovieId(null)
+            }
+            if (id == null) {
+                id = if (resultIsTv) searchMovieId(info.year) else searchTvId(info.year)
+                if (id != null) resultIsTv = !resultIsTv
+            }
+            if (id == null && info.year != null) {
+                id = if (resultIsTv) searchMovieId(null) else searchTvId(null)
+                if (id != null) resultIsTv = !resultIsTv
+            }
+            id ?: return null
+
+            if (resultIsTv) {
                 val details = tmdbApi.getTvDetails(id, language)
                 val displayTitle = if (info.isAnime) {
                     selectRomajiOrBestTitle(details.name, details.originalName, details.alternativeTitles, info.cleanTitle, true)

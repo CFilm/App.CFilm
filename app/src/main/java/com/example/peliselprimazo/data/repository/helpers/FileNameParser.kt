@@ -127,6 +127,12 @@ object FileNameParser {
             else -> "Latino"
         }
 
+        // "Jujutsu Kaisen la película" debe buscarse como "Jujutsu Kaisen" en TMDB.
+        cleanTitle = cleanTitle.replace(
+            Regex("(?i)\\b(la\\s+pel[ií]cula|pel[ií]cula|the\\s+movie|movie)\\b"),
+            ""
+        )
+
         val noiseTags = listOf(
             "1080p", "720p", "480p", "h264", "h265", "x264", "x265", 
             "bluray", "webrip", "latino", "español", "castellano", "dual", 
