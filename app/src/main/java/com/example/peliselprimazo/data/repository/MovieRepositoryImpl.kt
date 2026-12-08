@@ -123,7 +123,7 @@ class MovieRepositoryImpl @Inject constructor(
                 )
             } else {
                 val isGuest = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getBoolean("is_guest_mode", false)
-                val guestName = localUserStorage.guestUsername
+                val guestName = localUserStorage.guestUsername ?: "Invitado"
                 _currentUser.value = if (isGuest) User(username = guestName, isLoggedIn = true) else null
             }
         }
@@ -192,7 +192,16 @@ class MovieRepositoryImpl @Inject constructor(
 
     private val streamUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
 
-    override suspend fun getDownloadUrl(serverName: String, fileId: String, contentType: ContentType?): String? {
+    override suspend fun getDownloadUrl(serverName: String, fileId: String): String? {
+        return resolveDownloadUrl(
+            serverName = serverName,
+            fileId = fileId,
+            contentType = null,
+            forceRefresh = false
+        )
+    }
+
+    suspend fun getDownloadUrl(serverName: String, fileId: String, contentType: ContentType?): String? {
         return resolveDownloadUrl(
             serverName = serverName,
             fileId = fileId,
@@ -237,59 +246,54 @@ class MovieRepositoryImpl @Inject constructor(
             }
 
             var attempt = 0
-            var ticketResp: StreamtapeResponse<StreamtapeTicket>? = null
-
-            while (attempt < 3) {
+            while (attempt < 4) {
                 attempt++
                 try {
-                    Log.d("StreamtapeApi", "Requesting download ticket for fileId=$fileId (attempt $attempt/3, category=$contentType)")
-                    ticketResp = streamtapeApi.getDownloadTicket(fileId, login, key)
+                    Log.d("StreamtapeApi", "Resolving download URL for fileId=$fileId (attempt $attempt/4, category=$contentType)")
+                    val ticketResp = streamtapeApi.getDownloadTicket(fileId, login, key)
                     Log.d("StreamtapeApi", "Ticket status=${ticketResp?.status}, msg=${ticketResp?.msg}, result=${ticketResp?.result}")
 
                     if (ticketResp?.status == 200 && ticketResp.result?.ticket != null) {
-                        break
-                    }
-                } catch (e: Exception) {
-                    Log.e("StreamtapeApi", "Error requesting ticket on attempt $attempt: ${e.message}", e)
-                }
+                        val result = ticketResp.result
+                        val ticket = result?.ticket
+                        if (ticket != null) {
+                            val waitSeconds = result.waitTime.coerceAtLeast(1)
+                            val waitMs = (waitSeconds * 1000L) + 500L
+                            Log.d("StreamtapeApi", "Streamtape ticket acquired. Waiting ${waitMs}ms before requesting link...")
+                            delay(waitMs)
 
-                if (attempt < 3) {
-                    val waitTimeMs = if (attempt == 1) 2000L else 5000L
-                    delay(waitTimeMs)
-                }
-            }
-
-            val result = ticketResp?.result
-            val ticket = result?.ticket
-            if (ticket != null) {
-                val waitSeconds = result.waitTime.coerceAtLeast(1)
-                val waitMs = (waitSeconds * 1000L) + 500L
-                Log.d("StreamtapeApi", "Streamtape ticket acquired. Waiting ${waitMs}ms before requesting link...")
-                delay(waitMs)
-
-                try {
-                    val dlResp = streamtapeApi.getDownloadLink(fileId, ticket)
-                    Log.d("StreamtapeApi", "Download link status=${dlResp.status}, msg=${dlResp.msg}, hasUrl=${!dlResp.result?.url.isNullOrBlank()}")
-                    val rawUrl = dlResp.result?.url
-                    if (!rawUrl.isNullOrBlank()) {
-                        val finalUrl = if (rawUrl.startsWith("//")) "https:$rawUrl" else rawUrl
-                        if (finalUrl.startsWith("http://") || finalUrl.startsWith("https://")) {
-                            streamUrlCache[fileId] = finalUrl to System.currentTimeMillis()
-                            return finalUrl
+                            val dlResp = streamtapeApi.getDownloadLink(fileId, ticket)
+                            Log.d("StreamtapeApi", "Download link status=${dlResp.status}, msg=${dlResp.msg}, hasUrl=${!dlResp.result?.url.isNullOrBlank()}")
+                            val rawUrl = dlResp.result?.url
+                            if (!rawUrl.isNullOrBlank()) {
+                                val finalUrl = if (rawUrl.startsWith("//")) "https:$rawUrl" else rawUrl
+                                if (finalUrl.startsWith("http://") || finalUrl.startsWith("https://")) {
+                                    streamUrlCache[fileId] = finalUrl to System.currentTimeMillis()
+                                    return finalUrl
+                                }
+                            }
                         }
                     }
                 } catch (e: Exception) {
-                    Log.e("StreamtapeApi", "Error obtaining download link: ${e.message}", e)
+                    Log.e("StreamtapeApi", "Error resolving download URL on attempt $attempt: ${e.message}", e)
                 }
-            } else {
-                Log.e("StreamtapeApi", "Failed to acquire Streamtape ticket after 3 attempts.")
+
+                if (attempt < 4) {
+                    val waitTimeMs = when (attempt) {
+                        1 -> 2000L
+                        2 -> 3500L
+                        else -> 5000L
+                    }
+                    delay(waitTimeMs)
+                }
             }
+            Log.e("StreamtapeApi", "Failed to resolve valid download URL after 4 attempts.")
         }
 
         return null
     }
 
-    override suspend fun refreshMovieById(movieId: Int): Movie? = withContext(Dispatchers.IO) {
+    suspend fun refreshMovieById(movieId: Int): Movie? = withContext(Dispatchers.IO) {
         val syncStartTime = System.currentTimeMillis()
         val existing = movieDao.getMovieById(movieId) ?: return@withContext null
 
@@ -996,7 +1000,7 @@ class MovieRepositoryImpl @Inject constructor(
     }
 
     override fun getUser(): Flow<User?> = combine(_currentUser.asStateFlow(), _avatarOverride.asStateFlow()) { user, override ->
-        val guestName = localUserStorage.guestUsername
+        val guestName = localUserStorage.guestUsername ?: "Invitado"
         val baseUser = user ?: if (isGuestMode()) User(username = guestName, isLoggedIn = true) else User(username = "Usuario", isLoggedIn = false)
         if (override != null) {
             baseUser.copy(profilePictureUri = override)

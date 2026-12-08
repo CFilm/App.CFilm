@@ -53,6 +53,7 @@ interface MovieRepository {
     // Auth & Profile
     fun getUser(): Flow<User?>
     fun isGuestMode(): Boolean
+    fun continueAsGuest(username: String)
     suspend fun loginAnonymously(): Boolean
     suspend fun register(username: String, email: String, password: String)
     suspend fun login(email: String, password: String): Boolean

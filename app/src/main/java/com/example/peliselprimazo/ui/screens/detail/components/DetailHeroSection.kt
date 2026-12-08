@@ -36,32 +36,14 @@ fun HeaderSection(movie: Movie, isServerOnline: Boolean, onPlayClick: () -> Unit
         )
         Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black), startY = 300f)))
         
-        if (isServerOnline) {
-            Surface(
-                modifier = Modifier.size(64.dp).align(Alignment.Center).clickable { onPlayClick() },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                tonalElevation = 8.dp
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(imageVector = Icons.Default.PlayArrow, contentDescription = "Reproducir", modifier = Modifier.size(40.dp), tint = Color.Black)
-                }
-            }
-        } else {
-            Surface(
-                modifier = Modifier.height(48.dp).padding(horizontal = 16.dp).align(Alignment.Center),
-                shape = RoundedCornerShape(24.dp),
-                color = Color.DarkGray.copy(alpha = 0.9f),
-                border = BorderStroke(1.dp, Color.Red)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(imageVector = Icons.Rounded.Error, contentDescription = null, tint = Color.Red, modifier = Modifier.size(20.dp))
-                    Text(text = "Servidor no disponible", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                }
+        Surface(
+            modifier = Modifier.size(64.dp).align(Alignment.Center).clickable { onPlayClick() },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary,
+            tonalElevation = 8.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(imageVector = Icons.Default.PlayArrow, contentDescription = "Reproducir", modifier = Modifier.size(40.dp), tint = Color.Black)
             }
         }
     }

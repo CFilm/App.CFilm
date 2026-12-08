@@ -26,6 +26,10 @@ class LocalUserStorage @Inject constructor(
         get() = prefs.getBoolean("is_guest_mode", true)
         set(value) = prefs.edit().putBoolean("is_guest_mode", value).apply()
 
+    var guestUsername: String?
+        get() = prefs.getString("guest_username", "Invitado")
+        set(value) = prefs.edit().putString("guest_username", value).apply()
+
     fun getFavorites(): Set<Int> {
         val json = prefs.getString("local_favorites", null) ?: return emptySet()
         val type = object : TypeToken<Set<Int>>() {}.type
