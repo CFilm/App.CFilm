@@ -2,7 +2,6 @@ package com.cfilm.app.ui.screens.detail.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,10 +10,11 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -28,6 +28,8 @@ import com.cfilm.app.domain.model.Movie
 @Composable
 fun HeaderSection(movie: Movie, isServerOnline: Boolean, onPlayClick: () -> Unit) {
     val isUpcoming = movie.serverLinks.isEmpty()
+    var isFocused by remember { mutableStateOf(false) }
+
     Box(modifier = Modifier.height(300.dp).fillMaxWidth()) {
         AsyncImage(
             model = movie.backdropUrl ?: movie.posterUrl,
@@ -39,13 +41,14 @@ fun HeaderSection(movie: Movie, isServerOnline: Boolean, onPlayClick: () -> Unit
         
         if (isUpcoming) {
             Surface(
+                onClick = onPlayClick,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 16.dp)
-                    .clickable { onPlayClick() },
+                    .onFocusChanged { isFocused = it.isFocused },
                 shape = RoundedCornerShape(20.dp),
-                color = Color(0xFF222222).copy(alpha = 0.95f),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                color = if (isFocused) MaterialTheme.colorScheme.primary else Color(0xFF222222).copy(alpha = 0.95f),
+                border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
@@ -54,7 +57,7 @@ fun HeaderSection(movie: Movie, isServerOnline: Boolean, onPlayClick: () -> Unit
                 ) {
                     Text(
                         text = "⏳ PRÓXIMAMENTE",
-                        color = Color.White,
+                        color = if (isFocused) Color.Black else Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.sp
@@ -63,13 +66,23 @@ fun HeaderSection(movie: Movie, isServerOnline: Boolean, onPlayClick: () -> Unit
             }
         } else {
             Surface(
-                modifier = Modifier.size(64.dp).align(Alignment.Center).clickable { onPlayClick() },
+                onClick = onPlayClick,
+                modifier = Modifier
+                    .size(if (isFocused) 76.dp else 64.dp)
+                    .align(Alignment.Center)
+                    .onFocusChanged { isFocused = it.isFocused },
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                tonalElevation = 8.dp
+                color = if (isFocused) Color.White else MaterialTheme.colorScheme.primary,
+                border = if (isFocused) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
+                tonalElevation = 12.dp
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(imageVector = Icons.Default.PlayArrow, contentDescription = "Reproducir", modifier = Modifier.size(40.dp), tint = Color.Black)
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Reproducir",
+                        modifier = Modifier.size(if (isFocused) 48.dp else 40.dp),
+                        tint = if (isFocused) MaterialTheme.colorScheme.primary else Color.Black
+                    )
                 }
             }
         }
@@ -130,20 +143,27 @@ fun DetailActionButton(
     selectedColor: Color = Color.White,
     onClick: () -> Unit
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally, 
+    var isFocused by remember { mutableStateOf(false) }
+    Surface(
+        onClick = onClick,
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable { onClick() }
-            .padding(8.dp)
+            .onFocusChanged { isFocused = it.isFocused }
+            .clip(RoundedCornerShape(12.dp)),
+        color = if (isFocused) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else Color.Transparent,
+        border = if (isFocused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
     ) {
-        Icon(
-            imageVector = icon, 
-            contentDescription = label, 
-            tint = if (selected) selectedColor else Color.White, 
-            modifier = Modifier.size(26.dp)
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(text = label, color = if (selected) Color.White else Color.Gray, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) selectedColor else Color.White,
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(text = label, color = if (selected) Color.White else Color.Gray, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        }
     }
 }

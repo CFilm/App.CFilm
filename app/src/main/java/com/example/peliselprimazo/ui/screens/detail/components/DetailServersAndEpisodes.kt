@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -117,14 +118,16 @@ fun EpisodeSelectionSheet(
             LazyColumn(modifier = Modifier.fillMaxSize().padding(top = 8.dp)) {
                 items(episodes.size) { index ->
                     val ep = episodes[index]
+                    var isEpFocused by remember { mutableStateOf(false) }
                     Surface(
+                        onClick = { onEpisodeSelected(ep) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 5.dp)
-                            .clickable { onEpisodeSelected(ep) },
-                        color = Color(0xFF1A1A1E),
+                            .onFocusChanged { isEpFocused = it.isFocused },
+                        color = if (isEpFocused) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else Color(0xFF1A1A1E),
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                        border = BorderStroke(if (isEpFocused) 2.dp else 1.dp, if (isEpFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
                     ) {
                         Row(modifier = Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(modifier = Modifier.width(110.dp).height(70.dp).clip(RoundedCornerShape(10.dp))) {
