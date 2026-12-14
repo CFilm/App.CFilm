@@ -35,6 +35,7 @@ fun AuthScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
+    var guestAlias by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var isResetSuccess by remember { mutableStateOf<Boolean?>(null) }
     var resetFeedback by remember { mutableStateOf<String?>(null) }
@@ -181,27 +182,6 @@ fun AuthScreen(
 
             Button(
                 onClick = {
-                    viewModel.continueAsGuest(onAuthSuccess)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFE50914),
-                    contentColor = Color.White
-                ),
-                enabled = !isLoadingAuth
-            ) {
-                Text(
-                    text = "CONTINUAR COMO INVITADO",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-            }
-
-            Button(
-                onClick = {
                     if (isLogin) {
                         viewModel.login(email, password, onAuthSuccess)
                     } else {
@@ -219,6 +199,62 @@ fun AuthScreen(
                 } else {
                     Text(if (isLogin) "Iniciar Sesión" else "Registrarse")
                 }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HorizontalDivider(modifier = Modifier.weight(1f), color = Color.DarkGray)
+                Text(
+                    text = " o entra sin cuenta ",
+                    color = Color.Gray,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                HorizontalDivider(modifier = Modifier.weight(1f), color = Color.DarkGray)
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = guestAlias,
+                onValueChange = { guestAlias = it },
+                label = { Text("Alias de invitado...", fontSize = 13.sp) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color(0xFFE50914),
+                    unfocusedBorderColor = Color.DarkGray,
+                    focusedLabelColor = Color(0xFFE50914),
+                    unfocusedLabelColor = Color.Gray
+                )
+            )
+
+            Button(
+                onClick = {
+                    viewModel.continueAsGuest(guestAlias.ifBlank { "Invitado" }, onAuthSuccess)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFE50914),
+                    contentColor = Color.White
+                ),
+                enabled = !isLoadingAuth
+            ) {
+                Text(
+                    text = "CONTINUAR COMO INVITADO",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
             }
 
             Row(

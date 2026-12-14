@@ -27,6 +27,7 @@ import com.cfilm.app.domain.model.Movie
 
 @Composable
 fun HeaderSection(movie: Movie, isServerOnline: Boolean, onPlayClick: () -> Unit) {
+    val isUpcoming = movie.serverLinks.isEmpty()
     Box(modifier = Modifier.height(300.dp).fillMaxWidth()) {
         AsyncImage(
             model = movie.backdropUrl ?: movie.posterUrl,
@@ -36,14 +37,40 @@ fun HeaderSection(movie: Movie, isServerOnline: Boolean, onPlayClick: () -> Unit
         )
         Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black), startY = 300f)))
         
-        Surface(
-            modifier = Modifier.size(64.dp).align(Alignment.Center).clickable { onPlayClick() },
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary,
-            tonalElevation = 8.dp
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(imageVector = Icons.Default.PlayArrow, contentDescription = "Reproducir", modifier = Modifier.size(40.dp), tint = Color.Black)
+        if (isUpcoming) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 16.dp)
+                    .clickable { onPlayClick() },
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xFF222222).copy(alpha = 0.95f),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "⏳ PRÓXIMAMENTE",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.sp
+                    )
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier.size(64.dp).align(Alignment.Center).clickable { onPlayClick() },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                tonalElevation = 8.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(imageVector = Icons.Default.PlayArrow, contentDescription = "Reproducir", modifier = Modifier.size(40.dp), tint = Color.Black)
+                }
             }
         }
     }

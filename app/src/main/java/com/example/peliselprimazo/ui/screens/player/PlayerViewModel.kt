@@ -98,17 +98,27 @@ class PlayerViewModel @Inject constructor(
             }
 
             try {
+                Log.d("CFilmPlayerLog", "🎬 PlayerViewModel.loadVideo INICIO: serverName=$serverName, fileId=$fileId, movieId=$movieId, preloadedUrl=$preloadedUrl")
                 val movie = movieId?.let { getMovieDetailUseCase(it) }
                 if (movie == null) {
-                    _uiState.value = PlayerUiState.Error("No se encontró información del contenido")
+                    Log.e("CFilmPlayerLog", "❌ PlayerViewModel: getMovieDetailUseCase devolvió NULL para movieId=$movieId")
+                    _uiState.value = PlayerUiState.Error("No se encontró información del contenido (ID: $movieId)")
+                    return@launch
+                }
+                Log.d("CFilmPlayerLog", "✅ PlayerViewModel: Película encontrada: '${movie.title}' (ID: ${movie.id}, enlaces: ${movie.serverLinks.size})")
+
+                val validPreloaded = if (!preloadedUrl.isNullOrBlank() && preloadedUrl != "null") preloadedUrl else null
+                Log.d("CFilmPlayerLog", "🔍 Invocando getStreamUrlUseCase para serverName=$serverName, fileId=$fileId...")
+                val streamResult = try {
+                    getStreamUrlUseCase(serverName, fileId)
+                } catch (e: Exception) {
+                    Log.e("CFilmPlayerLog", "❌ Excepción en getStreamUrlUseCase: ${e.message}", e)
+                    _uiState.value = PlayerUiState.Error("Error al conectar: ${e.message}")
                     return@launch
                 }
 
-                val validPreloaded = if (!preloadedUrl.isNullOrBlank() && preloadedUrl != "null") preloadedUrl else null
-                val streamResult = getStreamUrlUseCase(serverName, fileId, movie.contentType)
                 val videoUrlToLoad = validPreloaded ?: streamResult.url
-                val headers = if (validPreloaded != null) emptyMap<String, String>() else streamResult.headers
-                Log.d(tag, "Loading video: server=$serverName, fileId=$fileId, hasPreloadedUrl=${validPreloaded != null}, hasStreamUrl=${!streamResult.url.isNullOrBlank()}")
+                Log.d("CFilmPlayerLog", "🎥 URL de video a cargar en Player: '$videoUrlToLoad'")
 
                 if (!videoUrlToLoad.isNullOrBlank()) {
                     val currentLink = movie.serverLinks.find { it.fileId == fileId }
@@ -126,7 +136,7 @@ class PlayerViewModel @Inject constructor(
                         prevLink = prevLink,
                         videoUrl = videoUrlToLoad,
                         adUrl = adUrl,
-                        headers = headers,
+                        headers = if (validPreloaded != null) emptyMap() else streamResult.headers,
                         isEmbed = false,
                         serverName = serverName,
                         resumePosition = if (currentState is PlayerUiState.Success) 0L else movie.lastPosition,
@@ -136,10 +146,11 @@ class PlayerViewModel @Inject constructor(
                     repository.addToWatching(movie.id)
                     analyticsHelper.logVideoPlayed(movie.id, movie.title, movie.contentType.name, serverName)
                 } else {
-                    _uiState.value = PlayerUiState.Error("No se pudo obtener el enlace de reproducción")
+                    Log.e("CFilmPlayerLog", "❌ Stream URL es NULA o VACÍA para serverName=$serverName, fileId=$fileId")
+                    _uiState.value = PlayerUiState.Error("No se pudo obtener el enlace de reproducción (Servidor: $serverName, FileId: $fileId)")
                 }
             } catch (e: Exception) {
-                Log.e(tag, "Error cargando video", e)
+                Log.e("CFilmPlayerLog", "❌ Excepción general en loadVideo: ${e.message}", e)
                 _uiState.value = PlayerUiState.Error("Error: ${e.message}")
             }
         }

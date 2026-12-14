@@ -111,7 +111,10 @@ class DailyNotificationReceiver : BroadcastReceiver() {
                         .allowHardware(false)
                         .build()
                     val result = loader.execute(req)
-                    bitmap = (result.drawable as? BitmapDrawable)?.bitmap
+                    val raw = (result.drawable as? BitmapDrawable)?.bitmap
+                    if (raw != null) {
+                        bitmap = createAdaptiveNotificationBitmap(raw, 720, 405)
+                    }
                 } catch (e: Exception) {
                     Log.e("DailyNotification", "Error cargando portada: ${e.message}")
                 }
@@ -141,5 +144,28 @@ class DailyNotificationReceiver : BroadcastReceiver() {
 
             manager.notify(2002, builder.build())
         }
+    }
+
+    private fun createAdaptiveNotificationBitmap(source: Bitmap, targetWidth: Int = 720, targetHeight: Int = 405): Bitmap {
+        val sourceWidth = source.width
+        val sourceHeight = source.height
+        val targetAspect = targetWidth.toFloat() / targetHeight.toFloat()
+        val sourceAspect = sourceWidth.toFloat() / sourceHeight.toFloat()
+
+        val cropWidth: Int
+        val cropHeight: Int
+        if (sourceAspect > targetAspect) {
+            cropHeight = sourceHeight
+            cropWidth = (sourceHeight * targetAspect).toInt()
+        } else {
+            cropWidth = sourceWidth
+            cropHeight = (sourceWidth / targetAspect).toInt()
+        }
+
+        val cropX = (sourceWidth - cropWidth) / 2
+        val cropY = (sourceHeight - cropHeight) / 2
+
+        val cropped = Bitmap.createBitmap(source, cropX, cropY, cropWidth, cropHeight)
+        return Bitmap.createScaledBitmap(cropped, targetWidth, targetHeight, true)
     }
 }

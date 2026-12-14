@@ -46,4 +46,5 @@
     <string name="premium_support_title">Soporte Prioritario VIP 24/7</string>
     <string name="premium_support_desc">Atención personalizada inmediata.</string>
     <string name="understood">ENTENDIDO</string>
+    <string name="press_back_again_to_exit" translatable="false">Presiona de nuevo para salir</string>
 </resources>

@@ -14,6 +14,12 @@ interface TmdbApi {
         @Query("language") language: String = "es-MX"
     ): TmdbSearchResponse<TmdbMovieResult>
 
+    @GET("movie/upcoming")
+    suspend fun getUpcomingMovies(
+        @Query("language") language: String = "es-MX",
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse<TmdbMovieResult>
+
     @GET("search/tv")
     suspend fun searchTv(
         @Query("query") query: String,

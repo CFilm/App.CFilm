@@ -41,6 +41,20 @@ class AdsManager @Inject constructor() {
 
     private var onRewardCallback: (() -> Unit)? = null
 
+    init {
+        try {
+            FirebaseAuth.getInstance().addAuthStateListener { auth ->
+                val user = auth.currentUser
+                if (user != null) {
+                    try {
+                        val context = com.google.firebase.FirebaseApp.getInstance().applicationContext
+                        startRealtimeVipListener(context)
+                    } catch (_: Exception) {}
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
     fun init(activity: Activity) {
         val appKey = BuildConfig.IRONSOURCE_APP_KEY.ifEmpty { 
             Log.w(tag, "⚠️ ADVERTENCIA: IRONSOURCE_APP_KEY está vacío en secrets.properties. Usando llave de prueba.")
@@ -166,10 +180,17 @@ class AdsManager @Inject constructor() {
         val prefs1 = context.getSharedPreferences("cfilm_local_user_storage", Context.MODE_PRIVATE)
         val prefs2 = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
 
+        val expiresAtLocal = prefs1.getLong("vip_expires_at", 0L)
+        val now = System.currentTimeMillis()
+        if (expiresAtLocal > 0L && now > expiresAtLocal) {
+            Log.d(tag, "⏰ Estatus VIP expirado localmente (expiresAt=$expiresAtLocal, now=$now). Desactivando VIP.")
+            applyNonVipState(context, prefs1, prefs2)
+        }
+
         val cachedEmail = prefs1.getString("cached_vip_email", "")?.trim() ?: ""
         val cleanEmail = rawEmail.trim().lowercase().ifBlank { cachedEmail.lowercase() }
 
-        Log.d(tag, "🔍 Verificando Estatus VIP en Firestore para: '$cleanEmail' (Original: '$rawEmail', UID: '$uid')")
+        Log.d(tag, "🔍 Verificando Estatus VIP en Firestore en tiempo real para: '$cleanEmail' (Original: '$rawEmail', UID: '$uid')")
 
         if (cleanEmail.isBlank() && uid.isBlank()) {
             _isVip.value = false
@@ -186,92 +207,49 @@ class AdsManager @Inject constructor() {
             return
         }
 
-        // 1. Consulta directa inmediata (.get()) para activación instantánea
+        val db = FirebaseFirestore.getInstance()
+
+        // 1. Snapshot Listener por Document ID (= cleanEmail)
         if (cleanEmail.isNotBlank()) {
-            FirebaseFirestore.getInstance().collection("vip_users").document(cleanEmail).get()
-                .addOnSuccessListener { doc ->
-                    if (doc != null && doc.exists()) {
-                        Log.d(tag, "✅ Consulta directa por Document ID encontró VIP para: $cleanEmail")
+            vipDocListenerRegistration = db.collection("vip_users").document(cleanEmail)
+                .addSnapshotListener { snapshot, error ->
+                    if (error == null && snapshot != null && snapshot.exists()) {
+                        Log.d(tag, "⚡ VIP en tiempo real por Document ID ($cleanEmail)")
+                        processVipDocument(context, cleanEmail, snapshot)
+                    }
+                }
+        }
+
+        // 2. Snapshot Listener por Query (campo `email` o `correo`, soporta Auto-IDs de Firebase Console)
+        if (cleanEmail.isNotBlank()) {
+            vipQueryListenerRegistration = db.collection("vip_users")
+                .whereEqualTo("email", cleanEmail)
+                .addSnapshotListener { querySnapshot, error ->
+                    if (error == null && querySnapshot != null && !querySnapshot.isEmpty) {
+                        val doc = querySnapshot.documents.firstOrNull()
+                        Log.d(tag, "⚡ VIP en tiempo real por query campo `email` ($cleanEmail)")
                         processVipDocument(context, cleanEmail, doc)
                     } else {
-                        // Búsqueda por campo `email` si usaron ID automático
-                        FirebaseFirestore.getInstance().collection("vip_users").whereEqualTo("email", cleanEmail).get()
-                            .addOnSuccessListener { querySnap ->
-                                if (querySnap != null && !querySnap.isEmpty) {
-                                    Log.d(tag, "✅ Consulta directa por campo `email` encontró VIP para: $cleanEmail")
-                                    processVipDocument(context, cleanEmail, querySnap.documents.first())
-                                } else if (rawEmail.isNotBlank() && rawEmail != cleanEmail) {
-                                    FirebaseFirestore.getInstance().collection("vip_users").whereEqualTo("email", rawEmail).get()
-                                        .addOnSuccessListener { rawSnap ->
-                                            if (rawSnap != null && !rawSnap.isEmpty) {
-                                                Log.d(tag, "✅ Consulta directa por `email` (raw) encontró VIP para: $rawEmail")
-                                                processVipDocument(context, cleanEmail, rawSnap.documents.first())
+                        db.collection("vip_users")
+                            .whereEqualTo("correo", cleanEmail)
+                            .get()
+                            .addOnSuccessListener { correoSnap ->
+                                if (correoSnap != null && !correoSnap.isEmpty) {
+                                    processVipDocument(context, cleanEmail, correoSnap.documents.first())
+                                } else if (cleanEmail.isNotBlank()) {
+                                    db.collection("vip_users").document(cleanEmail).get()
+                                        .addOnSuccessListener { d ->
+                                            if (d != null && d.exists()) {
+                                                processVipDocument(context, cleanEmail, d)
+                                            } else {
+                                                applyNonVipState(context, prefs1, prefs2)
                                             }
                                         }
                                 }
                             }
                     }
                 }
-                .addOnFailureListener { e ->
-                    Log.e(tag, "⚠️ Error de permisos o red en GET VIP para $cleanEmail: ${e.message}", e)
-                }
         }
-
-        // 2. Listener en Tiempo Real para cambios continuos en la base de datos
-        val docRef = if (cleanEmail.isNotBlank()) {
-            FirebaseFirestore.getInstance().collection("vip_users").document(cleanEmail)
-        } else {
-            FirebaseFirestore.getInstance().collection("vip_users").document(uid)
-        }
-
-        vipDocListenerRegistration = docRef.addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                Log.e(tag, "⚠️ Error en listener Firestore VIP para $cleanEmail: ${error.message} (Verificar pestaña 'Reglas' en Firebase Console)", error)
-            }
-            if (error == null && snapshot != null && snapshot.exists()) {
-                Log.d(tag, "⚡ Evento en tiempo real actualiza VIP para $cleanEmail")
-                processVipDocument(context, cleanEmail, snapshot)
-            } else {
-                if (cleanEmail.isNotBlank()) {
-                    listenVipByQuery(context, cleanEmail, rawEmail)
-                } else {
-                    applyNonVipState(context, prefs1, prefs2)
-                }
-            }
-        }
-    }
-
-    private fun listenVipByQuery(context: Context, cleanEmail: String, rawEmail: String) {
-        if (vipQueryListenerRegistration != null) return
-
-        vipQueryListenerRegistration = FirebaseFirestore.getInstance()
-            .collection("vip_users")
-            .whereEqualTo("email", cleanEmail)
-            .addSnapshotListener { querySnapshot, error ->
-                if (error != null) {
-                    Log.e(tag, "⚠️ Error de permisos en listener de consulta VIP para $cleanEmail: ${error.message}", error)
-                }
-                if (error == null && querySnapshot != null && !querySnapshot.isEmpty) {
-                    val doc = querySnapshot.documents.firstOrNull()
-                    processVipDocument(context, cleanEmail, doc)
-                } else {
-                    if (rawEmail.isNotBlank() && rawEmail != cleanEmail) {
-                        FirebaseFirestore.getInstance()
-                            .collection("vip_users")
-                            .whereEqualTo("email", rawEmail)
-                            .get()
-                            .addOnSuccessListener { rawSnap ->
-                                if (rawSnap != null && !rawSnap.isEmpty) {
-                                    processVipDocument(context, cleanEmail, rawSnap.documents.first())
-                                } else {
-                                    applyNonVipState(context, context.getSharedPreferences("cfilm_local_user_storage", Context.MODE_PRIVATE), context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE))
-                                }
-                            }
-                    } else {
-                        applyNonVipState(context, context.getSharedPreferences("cfilm_local_user_storage", Context.MODE_PRIVATE), context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE))
-                    }
-                }
-            }
     }
 
     private fun processVipDocument(context: Context, email: String, snapshotDoc: DocumentSnapshot?) {
@@ -434,19 +412,17 @@ class AdsManager @Inject constructor() {
             return
         }
 
+        val targetPlacement = placementName?.ifBlank { null } ?: "Rewarded_Android"
+
         this.onRewardCallback = onReward
-        Log.d(tag, "🎬 Solicitando anuncio recompensado. Placement exacto: '${placementName ?: "Default (Rewarded_Android)"}'")
+        Log.d(tag, "🎬 Solicitando anuncio recompensado LevelPlay. Placement exacto: '$targetPlacement'")
         
         if (IronSource.isRewardedVideoAvailable()) {
-            Log.d(tag, "✅ Anuncio disponible. Mostrando placement: '${placementName ?: "Default"}'")
+            Log.d(tag, "✅ Anuncio disponible. Mostrando placement exacto LevelPlay: '$targetPlacement'")
             isAdCurrentlyShowing = true
-            if (!placementName.isNullOrBlank()) {
-                IronSource.showRewardedVideo(placementName)
-            } else {
-                IronSource.showRewardedVideo()
-            }
+            IronSource.showRewardedVideo(targetPlacement)
         } else {
-            Log.d(tag, "⚠️ Anuncio no disponible de inmediato para placement: '${placementName ?: "Default"}'. Intentando cargar...")
+            Log.d(tag, "⚠️ Anuncio no disponible de inmediato para placement exacto: '$targetPlacement'. Intentando cargar...")
             try {
                 android.widget.Toast.makeText(activity, "Cargando anuncio publicitario...", android.widget.Toast.LENGTH_SHORT).show()
             } catch (_: Exception) {}
@@ -456,37 +432,41 @@ class AdsManager @Inject constructor() {
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
                 kotlinx.coroutines.delay(1800)
                 if (IronSource.isRewardedVideoAvailable()) {
-                    Log.d(tag, "✅ Anuncio disponible tras reintento. Mostrando placement: '${placementName ?: "Default"}'")
+                    Log.d(tag, "✅ Anuncio disponible tras reintento. Mostrando placement exacto LevelPlay: '$targetPlacement'")
                     isAdCurrentlyShowing = true
-                    if (!placementName.isNullOrBlank()) {
-                        IronSource.showRewardedVideo(placementName)
-                    } else {
-                        IronSource.showRewardedVideo()
-                    }
+                    IronSource.showRewardedVideo(targetPlacement)
                 } else {
-                    Log.w(tag, "❌ Anuncio no disponible tras reintento para placement: '${placementName ?: "Default"}'.")
+                    Log.w(tag, "❌ Anuncio no disponible tras reintento para placement: '$targetPlacement'. Otorgando recompensa.")
                     onReward()
                 }
             }
         }
     }
 
-    private var rotationCounter = 0
+    private var seriesAnimeRotationCounter = 0
 
-    fun showRewardedVideoForContent(activity: Activity, contentType: ContentType?, onReward: () -> Unit) {
-        val placementName = when (contentType) {
-            ContentType.MOVIE -> null
-            ContentType.TV, ContentType.ANIME -> {
-                rotationCounter++
-                if (rotationCounter % 2 == 0) "Anime_CFilm" else "Series_CFilm"
+    fun showRewardedVideoForContent(activity: Activity, contentType: ContentType?, placementType: String? = null, onReward: () -> Unit) {
+        val placementName = when {
+            placementType == "download" -> "Descargas_CFilm"
+            contentType == ContentType.MOVIE -> "Rewarded_Android"
+            contentType == ContentType.TV || contentType == ContentType.ANIME -> {
+                seriesAnimeRotationCounter++
+                if (seriesAnimeRotationCounter % 2 != 0) "Series_CFilm" else "Anime_CFilm"
             }
-            else -> null
+            else -> "Rewarded_Android"
         }
         showRewardedVideo(activity, placementName, onReward)
     }
 
     fun getPlayerAdUrl(): String? = null
     fun launchTestSuite(activity: Activity) = IronSource.launchTestSuite(activity)
-    fun onResume(activity: Activity) = IronSource.onResume(activity)
+    fun onResume(activity: Activity) {
+        IronSource.onResume(activity)
+        try {
+            startRealtimeVipListener(activity)
+        } catch (e: Exception) {
+            Log.e(tag, "Error refreshing VIP status on resume: ${e.message}")
+        }
+    }
     fun onPause(activity: Activity) = IronSource.onPause(activity)
 }

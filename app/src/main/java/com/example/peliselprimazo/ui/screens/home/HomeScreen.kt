@@ -2,6 +2,7 @@ package com.cfilm.app.ui.screens.home
 
 import android.app.Activity
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,15 +40,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.cfilm.app.R
 import com.cfilm.app.ui.utils.LanguageManager
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -56,8 +65,8 @@ import com.cfilm.app.domain.model.Movie
 import com.cfilm.app.domain.model.User
 import com.cfilm.app.ui.components.*
 import com.cfilm.app.ui.screens.home.components.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +87,7 @@ fun HomeScreen(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedGenre by viewModel.selectedGenre.collectAsState()
     val user by viewModel.user.collectAsState()
+    val isVip by viewModel.isVip.collectAsState()
     val searchHistory by viewModel.searchHistory.collectAsState()
     
     val homeSections by viewModel.homeSections.collectAsState()
@@ -105,6 +115,8 @@ fun HomeScreen(
     val coroutineScope = rememberCoroutineScope()
     var showAuthDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
+    var showPremiumDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(!LanguageManager.hasUserSelectedLanguage(context)) }
     var pendingMovieToPlay by remember { mutableStateOf<Movie?>(null) }
     var showUpdateDialog by rememberSaveable { mutableStateOf(true) }
 
@@ -128,6 +140,7 @@ fun HomeScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.checkPendingInstall()
+                viewModel.syncIfStale(minIntervalMs = 20_000L, showRefreshingIndicator = false)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -145,15 +158,45 @@ fun HomeScreen(
 
     val pagerState = rememberPagerState(initialPage = 0) { categories.size }
 
-    // Interceptar el botón Atrás del sistema para no cerrar la app al buscar o filtrar
-    BackHandler(enabled = isSearchActive || selectedGenre != null || pagerState.currentPage != 0) {
+    var lastBackPressTime by remember { mutableLongStateOf(0L) }
+    val backMessage = stringResource(R.string.press_back_again_to_exit)
+
+    BackHandler(enabled = true) {
         when {
             isSearchActive -> viewModel.onSearchActiveChange(false)
             selectedGenre != null -> viewModel.setSelectedGenre(null)
             pagerState.currentPage != 0 -> {
                 coroutineScope.launch {
-                    pagerState.animateScrollToPage(0)
+                    pagerState.scrollToPage(0)
                 }
+            }
+            else -> {
+                val currentTime = System.currentTimeMillis()
+                if (currentTime - lastBackPressTime < 2000L) {
+                    activity.finish()
+                } else {
+                    lastBackPressTime = currentTime
+                    Toast.makeText(context, backMessage, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    var isScrolling by remember { mutableStateOf(false) }
+    val nestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            private var scrollJob: Job? = null
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y != 0f || available.x != 0f) {
+                    isScrolling = true
+                    scrollJob?.cancel()
+                    scrollJob = coroutineScope.launch {
+                        delay(350L)
+                        isScrolling = false
+                    }
+                }
+                return Offset.Zero
             }
         }
     }
@@ -167,7 +210,12 @@ fun HomeScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .nestedScroll(nestedScrollConnection)
+    ) {
         if (uiState is HomeUiState.Error) {
             Box(
                 modifier = Modifier
@@ -196,6 +244,23 @@ fun HomeScreen(
             }
         }
         
+        if (isLoading && homeSections.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color.Black),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = "Cargando contenido...",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                }
+            }
+        }
+
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { viewModel.refreshData() },
@@ -204,62 +269,152 @@ fun HomeScreen(
             indicator = {}
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                if (isSearchActive) {
-                    SearchContent(
-                        query = searchQuery,
-                        history = searchHistory,
-                        results = searchResults,
-                        viewModel = viewModel,
-                        onQueryChange = { viewModel.onSearchQueryChange(it) },
-                        onMovieClick = onMovieClick,
-                        onClearHistory = { viewModel.clearSearchHistory() }
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    userScrollEnabled = !isSearchActive
+                ) { page ->
+                    when (page) {
+                        0 -> HomeTabContent(
+                            sections = homeSections,
+                            filteredList = homeListFiltered,
+                            selectedGenre = selectedGenre,
+                            onMovieClick = onMovieClick,
+                            onDirectPlayClick = handlePlayRequest,
+                            announcement = homeAnnouncement as String?
+                        )
+                        1 -> CategoryTabContent(
+                            sections = movieSections,
+                            filteredList = moviesListFiltered,
+                            selectedGenre = selectedGenre,
+                            onMovieClick = onMovieClick
+                        )
+                        2 -> CategoryTabContent(
+                            sections = seriesSections,
+                            filteredList = seriesListFiltered,
+                            selectedGenre = selectedGenre,
+                            onMovieClick = onMovieClick
+                        )
+                        3 -> ProfileScreenContent(
+                            user = user,
+                            watching = watchingContent,
+                            saved = savedContent,
+                            liked = likedContent,
+                            watchLater = watchLaterContent,
+                            finished = finishedContent,
+                            totalHours = totalHours,
+                            viewModel = viewModel,
+                            onMovieClick = onMovieClick,
+                            onDirectPlayClick = handlePlayRequest,
+                            cambiosStatus = cambiosStatus,
+                            onSupportClick = { showSupportDialog = true },
+                            onVipClick = { showPremiumDialog = true },
+                            onLanguageClick = { showLanguageDialog = true }
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = !isScrolling && !pagerState.isScrollInProgress && !isSearchActive && pagerState.currentPage in 0..2,
+                    enter = fadeIn() + scaleIn(),
+                    exit = fadeOut() + scaleOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = 90.dp, end = 16.dp)
+                        .zIndex(10f)
+                ) {
+                    ExpandableGenreBubble(
+                        selectedGenre = selectedGenre,
+                        onGenreSelected = { viewModel.setSelectedGenre(it) }
                     )
-                } else {
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
-                        userScrollEnabled = true,
-                        beyondViewportPageCount = 1
-                    ) { page ->
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            when (page) {
-                                0 -> HomeSectionsContent(
-                                    sections = homeSections,
-                                    filteredList = homeListFiltered,
-                                    selectedGenre = selectedGenre,
-                                    onMovieClick = onMovieClick,
-                                    onDirectPlayClick = handlePlayRequest,
-                                    announcement = homeAnnouncement as String?
-                                )
-                                1 -> CategoryTabContent(
-                                    sections = movieSections,
-                                    filteredList = moviesListFiltered,
-                                    selectedGenre = selectedGenre,
-                                    onMovieClick = onMovieClick
-                                )
-                                2 -> CategoryTabContent(
-                                    sections = seriesSections,
-                                    filteredList = seriesListFiltered,
-                                    selectedGenre = selectedGenre,
-                                    onMovieClick = onMovieClick
-                                )
-                                3 -> ProfileScreenContent(
-                                    user = user,
-                                    watching = watchingContent,
-                                    saved = savedContent,
-                                    liked = likedContent,
-                                    watchLater = watchLaterContent,
-                                    finished = finishedContent,
-                                    totalHours = totalHours,
-                                    viewModel = viewModel,
-                                    onMovieClick = onMovieClick,
-                                    onDirectPlayClick = handlePlayRequest,
-                                    cambiosStatus = cambiosStatus,
-                                    onSupportClick = { showSupportDialog = true }
-                                )
+                }
+
+    val currentAccentHex by viewModel.selectedAccentColor.collectAsState()
+    val accentColor = remember(currentAccentHex) {
+        try {
+            Color(android.graphics.Color.parseColor(currentAccentHex ?: "#E50914"))
+        } catch (_: Exception) {
+            Color(0xFFE50914)
+        }
+    }
+
+                AnimatedVisibility(
+                    visible = !isScrolling && !isSearchActive,
+                    enter = fadeIn() + slideInVertically { it } + scaleIn(),
+                    exit = fadeOut() + slideOutVertically { it } + scaleOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 16.dp, start = 12.dp, end = 12.dp)
+                        .zIndex(15f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        categories.forEachIndexed { index, (_, title) ->
+                            val selected = pagerState.currentPage == index
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .clickable {
+                                        coroutineScope.launch {
+                                            pagerState.scrollToPage(index)
+                                        }
+                                    },
+                                color = if (selected) accentColor.copy(alpha = 0.3f) else Color(0xFF141418).copy(alpha = 0.95f),
+                                shape = RoundedCornerShape(24.dp),
+                                border = if (selected) BorderStroke(1.5.dp, accentColor) else BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
+                                shadowElevation = 6.dp
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = title,
+                                        color = if (selected) Color.White else Color.LightGray,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.Black else FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Floating Refresh Button (Placado justo abajo de la barra superior, se oculta mientras el usuario scrollea)
+        AnimatedVisibility(
+            visible = !isScrolling && !pagerState.isScrollInProgress && !isSearchActive,
+            enter = fadeIn() + scaleIn(),
+            exit = fadeOut() + scaleOut(),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 115.dp, end = 16.dp)
+                .zIndex(15f)
+        ) {
+            Surface(
+                onClick = { viewModel.refreshData() },
+                shape = CircleShape,
+                color = Color(0xFF1E1E1E).copy(alpha = 0.95f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)),
+                shadowElevation = 8.dp,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Actualizar",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -270,7 +425,9 @@ fun HomeScreen(
                 appTitle = appTitle,
                 isLoading = isLoading,
                 isRefreshing = isRefreshing,
+                isVip = isVip,
                 onSearchClick = { viewModel.onSearchActiveChange(true) },
+                onVipClick = { showPremiumDialog = true },
                 onSupportClick = { showSupportDialog = true },
                 modifier = Modifier.zIndex(5f)
             )
@@ -280,72 +437,24 @@ fun HomeScreen(
                 onSearchQueryChange = { viewModel.onSearchQueryChange(it) },
                 onSearchSubmit = { viewModel.submitSearchQuery(it) },
                 onCloseClick = { viewModel.onSearchActiveChange(false) },
-                modifier = Modifier.zIndex(5f)
+                modifier = Modifier.zIndex(20f)
             )
         }
 
-        // Overlay central para pre-extracción de video
-        AnimatedVisibility(
-            visible = isPreloading,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.zIndex(100f)
-        ) {
-            Box(modifier = Modifier.fillMaxSize().background(Color.Black).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    ParticleLoading(size = 200.dp)
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Text(
-                        loadingText,
-                        color = Color.White.copy(alpha = 0.7f),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        // BURBUJA EXPANDIBLE DE GÉNEROS (Arriba de la barra inferior / 'Perfil')
-        if (!isSearchActive && pagerState.currentPage in 0..2) {
-            ExpandableGenreBubble(
-                selectedGenre = selectedGenre,
-                onGenreSelected = { viewModel.setSelectedGenre(it) },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(bottom = 85.dp, end = 16.dp)
-                    .zIndex(15f)
-            )
-        }
-
-        // BARRA INFERIOR (Bottom navigation - Floating Bubbles)
-        if (!isSearchActive) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 20.dp, start = 16.dp, end = 16.dp)
-                    .zIndex(10f), 
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    categories.forEachIndexed { index, pair ->
-                        CategoryBubbleItem(
-                            label = pair.second,
-                            selected = pagerState.currentPage == index,
-                            onClick = {
-                                coroutineScope.launch {
-                                    pagerState.scrollToPage(index)
-                                }
-                            }
-                        )
-                    }
-                }
+        if (isSearchActive) {
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.95f)).zIndex(15f)) {
+                SearchContent(
+                    query = searchQuery,
+                    history = searchHistory,
+                    results = searchResults,
+                    viewModel = viewModel,
+                    onQueryChange = { viewModel.onSearchQueryChange(it) },
+                    onMovieClick = { movieId ->
+                        viewModel.onSearchActiveChange(false)
+                        onMovieClick(movieId)
+                    },
+                    onClearHistory = { viewModel.clearSearchHistory() }
+                )
             }
         }
 
@@ -353,10 +462,10 @@ fun HomeScreen(
             AuthDialog(
                 isLoading = isLoadingAuth,
                 error = error,
-                onLogin = { e, p -> viewModel.login(e, p) { } },
-                onRegister = { u, e, p -> viewModel.register(u, e, p) { } },
-                onGuestLogin = {
-                    viewModel.continueAsGuest {
+                onLogin = { e, p -> viewModel.login(e, p) { showAuthDialog = false } },
+                onRegister = { u, e, p -> viewModel.register(u, e, p) { showAuthDialog = false } },
+                onGuestLogin = { guestAlias ->
+                    viewModel.continueAsGuest(guestAlias) {
                         showAuthDialog = false
                         val target = pendingMovieToPlay
                         if (target != null) {
@@ -382,17 +491,68 @@ fun HomeScreen(
                 onDismiss = { showSupportDialog = false }
             )
         }
+
+        if (showPremiumDialog) {
+            PremiumBenefitsDialog(
+                onDismiss = { showPremiumDialog = false },
+                onRequestPaymentMethods = {
+                    showPremiumDialog = false
+                    showSupportDialog = true
+                }
+            )
+        }
+
+        if (showLanguageDialog) {
+            LanguageSelectionDialog(
+                onDismiss = { showLanguageDialog = false }
+            )
+        }
         
         // Update Dialog
         if (updateConfig?.isUpdateAvailable == true && showUpdateDialog) {
+            var expanded by remember { mutableStateOf(false) }
+            val changelogBullets = listOf(
+                "🚀 Transmisión a TV (Chromecast) 100% optimizada con metadatos y carátulas.",
+                "⏳ Nueva sección diaria de 'Próximamente' con actualización automática.",
+                "🔔 Notificaciones push para nuevas versiones y estrenos.",
+                "⚡ Optimización general de velocidad y estabilidad."
+            )
+
             AlertDialog(
                 onDismissRequest = { showUpdateDialog = false },
-                title = { Text("¡Nueva versión disponible!", fontWeight = FontWeight.Black) },
+                title = { Text("¡Nueva versión v${updateConfig?.latestVersionName} disponible!", fontWeight = FontWeight.Black) },
                 text = { 
-                    Text(
-                        text = "Hay una actualización disponible (v${updateConfig?.latestVersionName}) de CFilm con mejoras y nuevas funciones. ¿Quieres descargarla e instalarla ahora?",
-                        lineHeight = 20.sp
-                    ) 
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Se han implementado mejoras importantes en esta versión:",
+                            lineHeight = 20.sp,
+                            color = Color.LightGray
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        
+                        Text(text = "• ${changelogBullets[0]}", color = Color.White, fontSize = 14.sp)
+
+                        if (expanded) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            changelogBullets.drop(1).forEach { bullet ->
+                                Text(text = "• $bullet", color = Color.White, fontSize = 14.sp)
+                                Spacer(modifier = Modifier.height(2.dp))
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TextButton(
+                            onClick = { expanded = !expanded },
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Text(
+                                text = if (expanded) "▲ Leer menos" else "▼ Leer más cambios",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
                 },
                 confirmButton = {
                     Button(
@@ -448,6 +608,25 @@ fun HomeScreen(
 }
 
 @Composable
+fun HomeTabContent(
+    sections: List<HomeSection>,
+    filteredList: List<Movie>,
+    selectedGenre: String?,
+    onMovieClick: (Int) -> Unit,
+    onDirectPlayClick: (Movie) -> Unit,
+    announcement: String? = null
+) {
+    HomeSectionsContent(
+        sections = sections,
+        filteredList = filteredList,
+        selectedGenre = selectedGenre,
+        onMovieClick = onMovieClick,
+        onDirectPlayClick = onDirectPlayClick,
+        announcement = announcement
+    )
+}
+
+@Composable
 fun ProfileScreenContent(
     user: User?,
     watching: List<Movie>,
@@ -460,7 +639,9 @@ fun ProfileScreenContent(
     onMovieClick: (Int) -> Unit,
     onDirectPlayClick: (Movie) -> Unit,
     cambiosStatus: String,
-    onSupportClick: () -> Unit
+    onSupportClick: () -> Unit,
+    onVipClick: () -> Unit,
+    onLanguageClick: () -> Unit
 ) {
     var selectedListCategory by remember { mutableStateOf<String?>(null) }
     
@@ -492,7 +673,9 @@ fun ProfileScreenContent(
                     onCategoryClick = { selectedListCategory = it },
                     viewModel = viewModel,
                     cambiosStatus = cambiosStatus,
-                    onSupportClick = onSupportClick
+                    onSupportClick = onSupportClick,
+                    onVipClick = onVipClick,
+                    onLanguageClick = onLanguageClick
                 )
             } else {
                 val listToShow = when(category) {
@@ -526,7 +709,9 @@ fun ProfileMainContent(
     onCategoryClick: (String) -> Unit,
     viewModel: HomeViewModel,
     cambiosStatus: String,
-    onSupportClick: () -> Unit
+    onSupportClick: () -> Unit,
+    onVipClick: () -> Unit,
+    onLanguageClick: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as Activity
@@ -536,12 +721,20 @@ fun ProfileMainContent(
         uri?.let { viewModel.updateAvatar(it.toString()) }
     }
 
-    var showPremiumDialog by remember { mutableStateOf(false) }
-    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showColorPicker by remember { mutableStateOf(false) }
+    var showOfflineDownloadsDialog by remember { mutableStateOf(false) }
 
-    if (showPremiumDialog) {
-        PremiumBenefitsDialog(
-            onDismiss = { showPremiumDialog = false }
+    if (showColorPicker) {
+        ColorPickerDialog(
+            currentAccent = viewModel.selectedAccentColor.collectAsState().value,
+            onColorSelected = { viewModel.setAccentColor(it) },
+            onDismiss = { showColorPicker = false }
+        )
+    }
+
+    if (showOfflineDownloadsDialog) {
+        OfflineDownloadsDialog(
+            onDismiss = { showOfflineDownloadsDialog = false }
         )
     }
 
@@ -549,6 +742,7 @@ fun ProfileMainContent(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 80.dp, bottom = 120.dp, start = 16.dp, end = 16.dp)
     ) {
+        // 1. Header (Avatar, Username, Plan Badge, CFilm Premium Card)
         item {
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(contentAlignment = Alignment.BottomEnd) {
@@ -576,29 +770,32 @@ fun ProfileMainContent(
                     fontWeight = FontWeight.Bold
                 )
 
+                val isVip by viewModel.isVip.collectAsState()
+
                 // Plan Badge
                 Surface(
                     modifier = Modifier.padding(top = 8.dp),
-                    color = Color.White.copy(alpha = 0.08f),
+                    color = if (isVip) Color(0xFFFFD700).copy(alpha = 0.15f) else Color.White.copy(alpha = 0.08f),
                     shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
+                    border = BorderStroke(1.dp, if (isVip) Color(0xFFFFD700) else Color.White.copy(alpha = 0.15f))
                 ) {
                     Text(
-                        text = stringResource(R.string.free_plan_general),
+                        text = if (isVip) "Plan Premium" else stringResource(R.string.free_plan_general),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        color = Color.LightGray,
+                        color = if (isVip) Color(0xFFFFD700) else Color.LightGray,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                 }
 
-                // CFilm Premium Button / Card (Hidden for now)
-                if (false) {
+                if (!isVip) {
+                    // CFilm Premium Button / Card (Strictly Horizontal)
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 16.dp)
-                            .clickable { showPremiumDialog = true },
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { onVipClick() },
                         shape = RoundedCornerShape(20.dp),
                         color = Color(0xFF1E1E1E),
                         border = BorderStroke(
@@ -607,13 +804,16 @@ fun ProfileMainContent(
                         )
                     ) {
                         Row(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Surface(
                                     shape = CircleShape,
@@ -644,7 +844,7 @@ fun ProfileMainContent(
                                 }
                             }
                             Button(
-                                onClick = { showPremiumDialog = true },
+                                onClick = onVipClick,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color(0xFFFFD700),
                                     contentColor = Color.Black
@@ -660,6 +860,26 @@ fun ProfileMainContent(
             }
         }
 
+        // 2. Ajustes (Settings at top)
+        item {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(text = stringResource(R.string.settings), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+            ProfileSettingItem(title = stringResource(R.string.language), icon = Icons.Default.Language, onClick = onLanguageClick)
+            ProfileSettingItem(
+                title = "Descargas Offline",
+                icon = Icons.Default.FileDownload,
+                onClick = {
+                    showOfflineDownloadsDialog = true
+                }
+            )
+            ProfileSettingItem(title = stringResource(R.string.support_and_report), icon = Icons.Default.SupportAgent, onClick = onSupportClick)
+            ProfileSettingItem(title = stringResource(R.string.clear_cache), icon = Icons.Default.Delete, onClick = { viewModel.clearCache() })
+            if (user?.isLoggedIn == true) {
+                ProfileSettingItem(title = stringResource(R.string.logout), icon = Icons.AutoMirrored.Filled.ExitToApp, iconColor = Color.Red, textColor = Color.Red, onClick = { viewModel.logout() })
+            }
+        }
+
+        // 3. Temas de la app (App Accent Color with '+' button for 30+ colors)
         item {
             Spacer(modifier = Modifier.height(24.dp))
             Text(text = stringResource(R.string.app_accent_color), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 16.dp))
@@ -702,12 +922,37 @@ fun ProfileMainContent(
                             Text(name, color = if (isSelected) Color.White else Color.Gray, fontSize = 11.sp)
                         }
                     }
+
+                    // Botón '+' para más de 30 colores adicionales
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { showColorPicker = true }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF2A2A2A))
+                                .border(1.5.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Más colores",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Más", color = Color.Gray, fontSize = 11.sp)
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
         }
 
+        // 4. Mis Listas (My Lists at bottom)
         item {
+            Spacer(modifier = Modifier.height(24.dp))
             Text(text = stringResource(R.string.my_lists), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 16.dp))
         }
 
@@ -740,23 +985,91 @@ fun ProfileMainContent(
                 }
             }
         }
+    }
+}
 
-        item {
-            Spacer(modifier = Modifier.height(32.dp))
-            Text(text = stringResource(R.string.settings), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
-            ProfileSettingItem(title = stringResource(R.string.language), icon = Icons.Default.Language, onClick = { showLanguageDialog = true })
-            ProfileSettingItem(title = stringResource(R.string.support_and_report), icon = Icons.Default.SupportAgent, onClick = onSupportClick)
-            ProfileSettingItem(title = stringResource(R.string.clear_cache), icon = Icons.Default.Delete, onClick = { viewModel.clearCache() })
-            if (user?.isLoggedIn == true) {
-                ProfileSettingItem(title = stringResource(R.string.logout), icon = Icons.AutoMirrored.Filled.ExitToApp, iconColor = Color.Red, textColor = Color.Red, onClick = { viewModel.logout() })
+@Composable
+fun ColorPickerDialog(
+    currentAccent: String?,
+    onColorSelected: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val extendedColors = listOf(
+        "#E50914", "#FF1744", "#F50057", "#FF4081",
+        "#D500F9", "#AA00FF", "#6200EE", "#304FFE",
+        "#2979FF", "#00B0FF", "#00E5FF", "#1DE9B6",
+        "#00E676", "#76FF03", "#C6FF00", "#FFEA00",
+        "#FFC400", "#FF9100", "#FF3D00", "#FF6E40",
+        "#8D6E63", "#B0BEC5", "#78909C", "#00ACC1",
+        "#3949AB", "#8E24AA", "#D81B60", "#43A047",
+        "#F4511E", "#6D4C41", "#FFD700", "#00D2FF"
+    )
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .wrapContentHeight(),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xFF141414),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Selecciona un color de acento",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(extendedColors) { hex ->
+                        val isSelected = currentAccent == hex || (currentAccent == null && hex == "#E50914")
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(Color(android.graphics.Color.parseColor(hex)))
+                                .clickable {
+                                    onColorSelected(hex)
+                                    onDismiss()
+                                }
+                                .let {
+                                    if (isSelected) it.border(3.dp, Color.White, CircleShape) else it
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF262626)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Cerrar", color = Color.White)
+                }
             }
         }
-    }
-
-    if (showLanguageDialog) {
-        LanguageSelectionDialog(
-            onDismiss = { showLanguageDialog = false }
-        )
     }
 }
 
@@ -766,65 +1079,123 @@ fun LanguageSelectionDialog(
 ) {
     val context = LocalContext.current
     val currentCode = LanguageManager.getCurrentLanguageCode(context)
+    var selectedCode by remember { mutableStateOf(currentCode) }
+    val primaryRed = Color(0xFFE50914)
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E1E1E),
-        title = {
-            Text(
-                text = stringResource(R.string.select_language),
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .wrapContentHeight()
+                .padding(vertical = 16.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = Color(0xFF141414),
+            border = BorderStroke(1.dp, Brush.linearGradient(listOf(primaryRed.copy(0.4f), Color.Transparent)))
+        ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                LanguageManager.supportedLanguages.forEach { lang ->
-                    val isSelected = lang.code == currentCode
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) Color(0xFFE50914).copy(alpha = 0.2f) else Color.Transparent)
-                            .clickable {
-                                LanguageManager.setAppLanguage(context, lang.code)
-                                onDismiss()
+                Text(
+                    text = "¡Bienvenido a CFilm!",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center
+                )
+
+                Text(
+                    text = "Elige tu idioma preferido para la aplicación:",
+                    color = Color.Gray,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 20.dp)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LanguageManager.supportedLanguages.forEach { lang ->
+                        val isSelected = lang.code == selectedCode
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { selectedCode = lang.code },
+                            color = if (isSelected) primaryRed.copy(alpha = 0.15f) else Color(0xFF1C1C1C),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(
+                                if (isSelected) 2.dp else 1.dp,
+                                if (isSelected) primaryRed else Color(0xFF333333)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text(text = lang.flagEmoji, fontSize = 22.sp)
+                                    Text(
+                                        text = lang.displayName,
+                                        color = if (isSelected) primaryRed else Color.White,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 15.sp
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = primaryRed,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = lang.flagEmoji, fontSize = 20.sp)
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = lang.displayName,
-                                color = if (isSelected) Color(0xFFE50914) else Color.White,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = Color(0xFFE50914)
-                            )
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel), color = Color.Gray)
+
+Spacer(modifier = Modifier.height(24.dp))
+
+                Button(
+                    onClick = {
+                        LanguageManager.setAppLanguage(context, selectedCode)
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primaryRed,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text(
+                        text = "Confirmar Idioma",
+                        fontWeight = FontWeight.Black,
+                        fontSize = 14.sp,
+                        letterSpacing = 0.5.sp
+                    )
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -848,15 +1219,45 @@ fun ProfileSettingItem(title: String, icon: ImageVector, iconColor: Color = Colo
 
 @Composable
 fun ProfileListDetail(title: String, items: List<Movie>, onBack: () -> Unit, onMovieClick: (Int) -> Unit) {
-    Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        Row(modifier = Modifier.statusBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = Color.White) }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .padding(top = 105.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = Color.White)
+            }
             Spacer(Modifier.width(8.dp))
-            Text(text = title, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+            Text(
+                text = title,
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Black
+            )
         }
-        if (items.isEmpty()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text = stringResource(R.string.nothing_here_yet), color = Color.Gray) } } else {
-            LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(items, key = { it.id }) { movie -> MovieCardItem(movie, onClick = onMovieClick) }
+        Spacer(modifier = Modifier.height(4.dp))
+        if (items.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(text = stringResource(R.string.nothing_here_yet), color = Color.Gray)
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(items, key = { it.id }) { movie ->
+                    MovieCardItem(movie, onClick = onMovieClick)
+                }
             }
         }
     }

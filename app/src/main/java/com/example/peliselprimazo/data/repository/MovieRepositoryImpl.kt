@@ -19,6 +19,7 @@ import com.cfilm.app.data.remote.TmdbApi
 import com.cfilm.app.data.repository.helpers.FileNameParser
 import com.cfilm.app.data.repository.helpers.InternalFileInfo
 import com.cfilm.app.data.repository.helpers.TmdbEnricher
+import com.cfilm.app.domain.model.CastMember
 import com.cfilm.app.domain.model.ContentType
 import com.cfilm.app.domain.model.Movie
 import com.cfilm.app.domain.model.ServerLink
@@ -34,7 +35,9 @@ import com.google.firebase.firestore.Query
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.ConcurrentHashMap
@@ -101,6 +104,7 @@ class MovieRepositoryImpl @Inject constructor(
     }
 
     private val parallelSemaphore = Semaphore(50)
+    private val refreshMutex = Mutex()
 
     private val _currentUser = MutableStateFlow<User?>(null)
     private val _avatarOverride = MutableStateFlow<String?>(null)
@@ -187,7 +191,94 @@ class MovieRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getMovieById(id: Int): Movie? {
-        return movieDao.getMovieById(id)?.toDomain()
+        val localMovie = movieDao.getMovieById(id)
+        if (localMovie != null) {
+            return localMovie.toDomain()
+        }
+
+        val fallbackLocal = movieDao.getAllMoviesSync().find { entity ->
+            entity.id == id || entity.serverLinks.any { link -> link.fileId.isNotBlank() && getStableMovieId(entity.title, entity.year, entity.contentType == ContentType.TV.name, entity.contentType == ContentType.ANIME.name) == id }
+        }
+        if (fallbackLocal != null) {
+            return fallbackLocal.toDomain()
+        }
+
+        if (id >= 1_000_000_000) {
+            val tmdbId = id - 1_000_000_000
+            return withContext(Dispatchers.IO) {
+                try {
+                    val tmdbLang = LanguageManager.getTmdbLanguageCode(context)
+                    val details = try { tmdbApi.getMovieDetails(tmdbId, tmdbLang) } catch (_: Exception) { null }
+                    if (details != null && !details.title.isNullOrBlank()) {
+                        return@withContext Movie(
+                            id = id,
+                            title = details.title,
+                            overview = details.overview.ifBlank { "Próximamente en cines y plataformas." },
+                            posterUrl = details.posterPath?.let { "https://image.tmdb.org/t/p/w500$it" },
+                            backdropUrl = details.backdropPath?.let { "https://image.tmdb.org/t/p/w780$it" },
+                            releaseDate = details.releaseDate ?: "Próximamente",
+                            rating = details.voteAverage,
+                            serverLinks = emptyList(),
+                            contentType = ContentType.MOVIE,
+                            genres = details.genres?.map { it.name } ?: emptyList(),
+                            trailerUrl = details.videos?.results?.firstOrNull { it.site == "YouTube" && it.type == "Trailer" }?.let { "https://www.youtube.com/watch?v=${it.key}" },
+                            cast = details.credits?.cast?.take(10)?.map { CastMember(it.name, it.character, it.profilePath?.let { p -> "https://image.tmdb.org/t/p/w185$p" }) } ?: emptyList(),
+                            duration = details.runtime?.let { "$it min" }
+                        )
+                    }
+
+                    val tvDetails = try { tmdbApi.getTvDetails(tmdbId, tmdbLang) } catch (_: Exception) { null }
+                    if (tvDetails != null && !tvDetails.name.isNullOrBlank()) {
+                        return@withContext Movie(
+                            id = id,
+                            title = tvDetails.name,
+                            overview = tvDetails.overview.ifBlank { "Próximamente en cines y plataformas." },
+                            posterUrl = tvDetails.posterPath?.let { "https://image.tmdb.org/t/p/w500$it" },
+                            backdropUrl = tvDetails.backdropPath?.let { "https://image.tmdb.org/t/p/w780$it" },
+                            releaseDate = tvDetails.firstAirDate ?: "Próximamente",
+                            rating = tvDetails.voteAverage,
+                            serverLinks = emptyList(),
+                            contentType = ContentType.TV,
+                            genres = tvDetails.genres?.map { it.name } ?: emptyList(),
+                            trailerUrl = tvDetails.videos?.results?.firstOrNull { it.site == "YouTube" && it.type == "Trailer" }?.let { "https://www.youtube.com/watch?v=${it.key}" },
+                            cast = tvDetails.credits?.cast?.take(10)?.map { CastMember(it.name, it.character, it.profilePath?.let { p -> "https://image.tmdb.org/t/p/w185$p" }) } ?: emptyList(),
+                            duration = tvDetails.episodeRunTime?.firstOrNull()?.let { "$it min" }
+                        )
+                    }
+                    null
+                } catch (e: Exception) {
+                    Log.w("MovieRepository", "Error fetching upcoming TMDB details for id=$tmdbId: ${e.message}")
+                    null
+                }
+            }
+        }
+        return null
+    }
+
+    override suspend fun getUpcomingContent(): List<Movie> = withContext(Dispatchers.IO) {
+        try {
+            if (tmdbApiKey.isBlank()) return@withContext emptyList()
+            val tmdbLang = LanguageManager.getTmdbLanguageCode(context)
+            val response = tmdbApi.getUpcomingMovies(tmdbLang)
+            response.results.mapNotNull { item ->
+                if (item.title.isBlank()) return@mapNotNull null
+                Movie(
+                    id = 1_000_000_000 + item.id,
+                    title = item.title,
+                    overview = item.overview?.takeIf { it.isNotBlank() } ?: "Próximamente en cines y plataformas.",
+                    posterUrl = item.posterPath?.let { "https://image.tmdb.org/t/p/w500$it" },
+                    backdropUrl = item.backdropPath?.let { "https://image.tmdb.org/t/p/w780$it" },
+                    releaseDate = item.releaseDate ?: "Próximamente",
+                    rating = item.voteAverage ?: 0.0,
+                    serverLinks = emptyList(),
+                    contentType = ContentType.MOVIE,
+                    genres = emptyList()
+                )
+            }
+        } catch (e: Exception) {
+            Log.w("MovieRepository", "Error fetching upcoming content from TMDB: ${e.message}")
+            emptyList()
+        }
     }
 
     private val streamUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
@@ -210,6 +301,14 @@ class MovieRepositoryImpl @Inject constructor(
         )
     }
 
+    private fun extractCleanStreamtapeId(raw: String): String {
+        var clean = raw.trim()
+        if (clean.contains("streamtape.com/v/") || clean.contains("streamtape.com/e/")) {
+            clean = clean.replace(Regex(".*/[ve]/([^/?#]+).*"), "$1")
+        }
+        return clean
+    }
+
     private suspend fun resolveDownloadUrl(
         serverName: String,
         fileId: String,
@@ -218,59 +317,61 @@ class MovieRepositoryImpl @Inject constructor(
     ): String? {
         Log.d("MovieRepository", "Resolving stream URL for server=$serverName, fileId=$fileId, contentType=$contentType, forceRefresh=$forceRefresh")
 
-        if (fileId.startsWith("http://", ignoreCase = true) || fileId.startsWith("https://", ignoreCase = true)) {
-            return fileId
-        }
+        if (fileId.isBlank()) return null
+
+        val cleanFileId = extractCleanStreamtapeId(fileId)
 
         if (forceRefresh) {
+            streamUrlCache.remove(cleanFileId)
             streamUrlCache.remove(fileId)
         } else {
-            val cached = streamUrlCache[fileId]
+            val cached = streamUrlCache[cleanFileId] ?: streamUrlCache[fileId]
             if (cached != null) {
                 val (url, timestamp) = cached
                 if (System.currentTimeMillis() - timestamp < 5 * 60 * 1000L && !url.isNullOrBlank()) {
-                    Log.d("MovieRepository", "Returning cached stream URL for fileId=$fileId")
+                    Log.d("MovieRepository", "Returning cached stream URL for fileId=$cleanFileId")
                     return url
                 } else {
+                    streamUrlCache.remove(cleanFileId)
                     streamUrlCache.remove(fileId)
                 }
             }
         }
 
-        val (login, key) = getStreamtapeCredentials(contentType)
+        val credentialsList = listOf(
+            getStreamtapeCredentials(contentType),
+            getStreamtapeCredentials(ContentType.MOVIE),
+            getStreamtapeCredentials(ContentType.TV),
+            getStreamtapeCredentials(ContentType.ANIME),
+            Pair(streamtapeLogin, streamtapeKey)
+        ).distinct()
 
-        if (serverName.contains("Streamtape", ignoreCase = true) || login.isNotBlank()) {
-            if (login.isBlank() || key.isBlank()) {
-                Log.e("StreamtapeApi", "Streamtape credentials missing for category $contentType")
-                return null
-            }
+        for ((login, key) in credentialsList) {
+            if (login.isBlank() || key.isBlank()) continue
 
             var attempt = 0
-            while (attempt < 4) {
+            while (attempt < 3) {
                 attempt++
                 try {
-                    Log.d("StreamtapeApi", "Resolving download URL for fileId=$fileId (attempt $attempt/4, category=$contentType)")
-                    val ticketResp = streamtapeApi.getDownloadTicket(fileId, login, key)
-                    Log.d("StreamtapeApi", "Ticket status=${ticketResp?.status}, msg=${ticketResp?.msg}, result=${ticketResp?.result}")
+                    Log.d("StreamtapeApi", "Resolving download URL for cleanFileId=$cleanFileId (attempt $attempt/3, login=$login)")
 
-                    if (ticketResp?.status == 200 && ticketResp.result?.ticket != null) {
-                        val result = ticketResp.result
-                        val ticket = result?.ticket
-                        if (ticket != null) {
-                            val waitSeconds = result.waitTime.coerceAtLeast(1)
-                            val waitMs = (waitSeconds * 1000L) + 500L
-                            Log.d("StreamtapeApi", "Streamtape ticket acquired. Waiting ${waitMs}ms before requesting link...")
-                            delay(waitMs)
+                    val ticketResp = streamtapeApi.getDownloadTicket(cleanFileId, login, key)
+                    val ticket = ticketResp?.result?.ticket
 
-                            val dlResp = streamtapeApi.getDownloadLink(fileId, ticket)
-                            Log.d("StreamtapeApi", "Download link status=${dlResp.status}, msg=${dlResp.msg}, hasUrl=${!dlResp.result?.url.isNullOrBlank()}")
-                            val rawUrl = dlResp.result?.url
-                            if (!rawUrl.isNullOrBlank()) {
-                                val finalUrl = if (rawUrl.startsWith("//")) "https:$rawUrl" else rawUrl
-                                if (finalUrl.startsWith("http://") || finalUrl.startsWith("https://")) {
-                                    streamUrlCache[fileId] = finalUrl to System.currentTimeMillis()
-                                    return finalUrl
-                                }
+                    if (ticketResp?.status == 200 && !ticket.isNullOrBlank()) {
+                        val waitSeconds = ticketResp.result?.waitTime?.coerceIn(5, 8) ?: 5
+                        val waitMs = (waitSeconds * 1000L) + 500L
+
+                        delay(waitMs)
+
+                        val dlResp = streamtapeApi.getDownloadLink(cleanFileId, ticket)
+                        val rawUrl = dlResp.result?.url
+                        if (!rawUrl.isNullOrBlank()) {
+                            val finalUrl = if (rawUrl.startsWith("//")) "https:$rawUrl" else rawUrl
+                            if (finalUrl.startsWith("http://") || finalUrl.startsWith("https://")) {
+                                streamUrlCache[cleanFileId] = finalUrl to System.currentTimeMillis()
+                                streamUrlCache[fileId] = finalUrl to System.currentTimeMillis()
+                                return finalUrl
                             }
                         }
                     }
@@ -278,22 +379,17 @@ class MovieRepositoryImpl @Inject constructor(
                     Log.e("StreamtapeApi", "Error resolving download URL on attempt $attempt: ${e.message}", e)
                 }
 
-                if (attempt < 4) {
-                    val waitTimeMs = when (attempt) {
-                        1 -> 2000L
-                        2 -> 3500L
-                        else -> 5000L
-                    }
+                if (attempt < 3) {
+                    val waitTimeMs = (5000L..8000L).random()
                     delay(waitTimeMs)
                 }
             }
-            Log.e("StreamtapeApi", "Failed to resolve valid download URL after 4 attempts.")
         }
 
         return null
     }
 
-    suspend fun refreshMovieById(movieId: Int): Movie? = withContext(Dispatchers.IO) {
+    override suspend fun refreshMovieById(movieId: Int): Movie? = withContext(Dispatchers.IO) {
         val syncStartTime = System.currentTimeMillis()
         val existing = movieDao.getMovieById(movieId) ?: return@withContext null
 
@@ -325,7 +421,12 @@ class MovieRepositoryImpl @Inject constructor(
             val matchedItems = if (allFiles.isNotEmpty()) {
                 allFiles.mapNotNull { triple ->
                     var info = FileNameParser.parseFileName(triple.first)
-                    val link = triple.second.copy(season = info.season, episode = info.episode, language = info.language)
+                    val link = triple.second.copy(
+                        season = info.season,
+                        episode = info.episode,
+                        language = info.language,
+                        fileName = triple.first
+                    )
 
                     if (triple.third == "TV") {
                         info = info.copy(isTv = true)
@@ -353,15 +454,34 @@ class MovieRepositoryImpl @Inject constructor(
                 .filter { it.season != null && it.episode != null }
                 .associateBy { (it.season!! to it.episode!!) }
 
+            val hasNameChanged = matchedItems.any { (info, link) ->
+                val prev = existingLinksById[link.fileId] ?: return@any false
+                val prevParsed = prev.fileName?.let { FileNameParser.parseFileName(it) }
+                if (prevParsed != null) {
+                    !prevParsed.cleanTitle.equals(info.cleanTitle, ignoreCase = true) ||
+                        prevParsed.year != info.year ||
+                        prevParsed.isTv != info.isTv ||
+                        prevParsed.isAnime != info.isAnime ||
+                        prevParsed.season != info.season ||
+                        prevParsed.episode != info.episode
+                } else {
+                    getStableMovieId(info.cleanTitle, info.year, info.isTv, info.isAnime) != movieId &&
+                        !existing.title.contains(info.cleanTitle, ignoreCase = true) &&
+                        !existing.overview.contains(info.cleanTitle, ignoreCase = true)
+                }
+            }
+
             val updatedLinks: List<ServerLink> = if (matchedItems.isNotEmpty()) {
                 val freshStreamtapeLinks = matchedItems
                     .map { (_, link) ->
-                        val prev = existingLinksById[link.fileId]
-                            ?: if (link.season != null && link.episode != null) {
-                                existingLinksBySeasonEp[link.season to link.episode]
-                            } else {
-                                null
-                            }
+                        val prev = if (hasNameChanged) null else {
+                            existingLinksById[link.fileId]
+                                ?: if (link.season != null && link.episode != null) {
+                                    existingLinksBySeasonEp[link.season to link.episode]
+                                } else {
+                                    null
+                                }
+                        }
                         link.copy(
                             thumbnailUri = prev?.thumbnailUri?.ifBlank { null } ?: link.thumbnailUri,
                             episodeTitle = prev?.episodeTitle?.ifBlank { null } ?: link.episodeTitle,
@@ -386,22 +506,24 @@ class MovieRepositoryImpl @Inject constructor(
             )
 
             var finalLinks = updatedLinks
-            var title = existing.title
-            var overview = existing.overview
-            var posterUrl = existing.posterUrl
-            var backdropUrl = existing.backdropUrl
-            var rating = existing.rating
-            var genres = existing.genres
-            var trailerUrl = existing.trailerUrl
-            var cast = existing.cast
-            var duration = existing.duration
+            var title = if (hasNameChanged) primaryInfo.cleanTitle.capitalizeWords() else existing.title
+            var overview = if (hasNameChanged) "Contenido disponible." else existing.overview
+            var posterUrl = if (hasNameChanged) null else existing.posterUrl
+            var backdropUrl = if (hasNameChanged) null else existing.backdropUrl
+            var rating = if (hasNameChanged) 0.0 else existing.rating
+            var genres = if (hasNameChanged) emptyList() else existing.genres
+            var trailerUrl = if (hasNameChanged) null else existing.trailerUrl
+            var cast = if (hasNameChanged) emptyList() else existing.cast
+            var duration = if (hasNameChanged) null else existing.duration
+            var releaseDate = if (hasNameChanged) (primaryInfo.year ?: "Desconocido") else existing.releaseDate
 
             val seasonsNeedingThumbnails = finalLinks
                 .filter { it.thumbnailUri.isNullOrBlank() && it.season != null }
                 .mapNotNull { it.season }
                 .distinct()
 
-            val needsTmdbMetadata = posterUrl.isNullOrBlank() ||
+            val needsTmdbMetadata = hasNameChanged ||
+                posterUrl.isNullOrBlank() ||
                 overview == "Cargando metadatos..." ||
                 overview == "Contenido disponible."
 
@@ -457,21 +579,16 @@ class MovieRepositoryImpl @Inject constructor(
                     val tmdbLang = LanguageManager.getTmdbLanguageCode(context)
                     val tmdbData = tmdbEnricher.fetchTmdbData(primaryInfo, maxSeason, tmdbLang)
                     if (tmdbData != null) {
-                        // Cambiar el idioma de la app no debe cambiar título ni portada:
-                        // TMDB solo rellena lo que falte, nunca pisa metadatos ya guardados.
-                        if (title.isBlank() || title.equals(primaryInfo.cleanTitle, ignoreCase = true)) {
-                            title = tmdbData.title
-                        }
-                        if (overview.isBlank() || overview == "Cargando metadatos..." || overview == "Contenido disponible.") {
-                            overview = tmdbData.overview
-                        }
-                        if (posterUrl.isNullOrBlank()) posterUrl = tmdbData.posterUrl
-                        if (backdropUrl.isNullOrBlank()) backdropUrl = tmdbData.backdropUrl
-                        if (rating == 0.0) rating = tmdbData.rating
-                        if (genres.isEmpty()) genres = tmdbData.genres
-                        if (trailerUrl.isNullOrBlank()) trailerUrl = tmdbData.trailerUrl
-                        if (cast.isEmpty()) cast = tmdbData.cast
-                        if (duration.isNullOrBlank()) duration = tmdbData.duration
+                        title = tmdbData.title
+                        overview = tmdbData.overview
+                        posterUrl = tmdbData.posterUrl ?: posterUrl
+                        backdropUrl = tmdbData.backdropUrl ?: backdropUrl
+                        rating = tmdbData.rating
+                        genres = tmdbData.genres
+                        trailerUrl = tmdbData.trailerUrl ?: trailerUrl
+                        cast = tmdbData.cast
+                        duration = tmdbData.duration ?: duration
+                        if (!tmdbData.releaseDate.isNullOrBlank()) releaseDate = tmdbData.releaseDate
                     }
                 } catch (e: Exception) {
                     Log.w("PrimazoSync", "Error enriching single movieId=$movieId: ${e.message}")
@@ -489,7 +606,14 @@ class MovieRepositoryImpl @Inject constructor(
                 overview = overview,
                 posterUrl = posterUrl,
                 backdropUrl = backdropUrl,
+                releaseDate = releaseDate,
                 rating = rating,
+                contentType = when {
+                    primaryInfo.isAnime -> ContentType.ANIME.name
+                    primaryInfo.isTv -> ContentType.TV.name
+                    else -> ContentType.MOVIE.name
+                },
+                year = primaryInfo.year ?: existing.year,
                 serverLinks = finalLinks,
                 genres = genres,
                 trailerUrl = trailerUrl,
@@ -530,8 +654,9 @@ class MovieRepositoryImpl @Inject constructor(
 
     override suspend fun refreshContent() {
         withContext(Dispatchers.IO) {
-            val syncStartTime = System.currentTimeMillis()
-            try {
+            refreshMutex.withLock {
+                val syncStartTime = System.currentTimeMillis()
+                try {
                 val remoteData = fetchRemoteUserData()
                 
                 val allFiles = try {
@@ -550,16 +675,29 @@ class MovieRepositoryImpl @Inject constructor(
                 }
 
                 val existingMoviesForLookup = movieDao.getAllMoviesSync()
-                val fileIdToMovieIdMap = mutableMapOf<String, Int>()
+                val existingByIdMap = existingMoviesForLookup.associateBy { it.id }
+                val fileIdToMovieAndLinkMap = mutableMapOf<String, Pair<MovieEntity, ServerLink>>()
                 existingMoviesForLookup.forEach { movie ->
                     movie.serverLinks.forEach { link ->
-                        fileIdToMovieIdMap[link.fileId] = movie.id
+                        fileIdToMovieAndLinkMap[link.fileId] = movie to link
                     }
                 }
 
+                data class ResolvedSyncItem(
+                    val info: InternalFileInfo,
+                    val link: ServerLink,
+                    val movieId: Int,
+                    val isRenamed: Boolean
+                )
+
                 val resolvedItems = allFiles.map { triple ->
                     var info = FileNameParser.parseFileName(triple.first)
-                    val link = triple.second.copy(season = info.season, episode = info.episode, language = info.language)
+                    val link = triple.second.copy(
+                        season = info.season,
+                        episode = info.episode,
+                        language = info.language,
+                        fileName = triple.first
+                    )
                     
                     if (triple.third == "TV") {
                         info = info.copy(isTv = true)
@@ -567,28 +705,55 @@ class MovieRepositoryImpl @Inject constructor(
                         info = info.copy(isTv = false, isAnime = false)
                     }
 
-                    val existingMovieId = fileIdToMovieIdMap[link.fileId]
-                    val id = existingMovieId ?: getStableMovieId(info.cleanTitle, info.year, info.isTv, info.isAnime)
-                    Triple(info, link, id)
+                    val stableId = getStableMovieId(info.cleanTitle, info.year, info.isTv, info.isAnime)
+                    val prevMatch = fileIdToMovieAndLinkMap[link.fileId]
+                    val prevMovie = prevMatch?.first
+                    val prevLink = prevMatch?.second
+                    val prevParsed = prevLink?.fileName?.let { FileNameParser.parseFileName(it) }
+
+                    val isRenamed = prevMatch != null && (
+                        if (prevParsed != null) {
+                            !prevParsed.cleanTitle.equals(info.cleanTitle, ignoreCase = true) ||
+                                prevParsed.year != info.year ||
+                                prevParsed.isTv != info.isTv ||
+                                prevParsed.isAnime != info.isAnime ||
+                                prevParsed.season != info.season ||
+                                prevParsed.episode != info.episode
+                        } else {
+                            stableId != prevMovie?.id &&
+                                !prevMovie!!.title.contains(info.cleanTitle, ignoreCase = true) &&
+                                !prevMovie.overview.contains(info.cleanTitle, ignoreCase = true)
+                        }
+                    )
+
+                    val id = if (isRenamed || prevMovie == null) stableId else prevMovie.id
+                    ResolvedSyncItem(info, link, id, isRenamed)
                 }
 
-                val grouped = resolvedItems.groupBy { triple ->
-                    triple.third // Group by the pre-resolved ID (unifying fileId matches and stable key matches)
-                }
+                val grouped = resolvedItems.groupBy { it.movieId }
 
                 val activeMovieIds = mutableSetOf<Int>()
 
                 // Carga Atómica en 1 solo paso: Procesamiento paralelo en memoria con TMDB y caché antes de guardar en DB
                 val deferredMovies = grouped.values.map { items ->
                     async(Dispatchers.IO) {
-                        val primaryInfo = items.first().first
-                        val allLinks = items.map { it.second }.distinctBy { "${it.serverName}_${it.fileId}" }
-                        val id = items.first().third
+                        val primaryInfo = items.first().info
+                        val hasRenamedFile = items.any { it.isRenamed }
+                        val allLinks = items.map { it.link }.distinctBy { "${it.serverName}_${it.fileId}" }
+                        val id = items.first().movieId
                         activeMovieIds.add(id)
 
-                        val existing = movieDao.getMovieById(id)
+                        val existing = existingByIdMap[id]
+                        val existingLinksByFileId = existing?.serverLinks?.associateBy { it.fileId } ?: emptyMap()
                         val existingNonStreamtape = existing?.serverLinks?.filter { !it.serverName.equals("Streamtape", true) } ?: emptyList()
-                        val mergedLinks = (allLinks + existingNonStreamtape).distinctBy { "${it.serverName}_${it.fileId}" }
+                        val mergedLinks = (allLinks.map { newLink ->
+                            val prevLink = if (hasRenamedFile) null else existingLinksByFileId[newLink.fileId]
+                            newLink.copy(
+                                thumbnailUri = prevLink?.thumbnailUri?.ifBlank { null } ?: newLink.thumbnailUri,
+                                episodeTitle = prevLink?.episodeTitle?.ifBlank { null } ?: newLink.episodeTitle,
+                                overview = prevLink?.overview?.ifBlank { null } ?: newLink.overview
+                            )
+                        } + existingNonStreamtape).distinctBy { "${it.serverName}_${it.fileId}" }
 
                         val isLiked = if (remoteData != null) remoteData.liked.contains(id) else existing?.isLiked ?: false
                         val isSaved = if (remoteData != null) remoteData.saved.contains(id) else existing?.isSaved ?: false
@@ -601,19 +766,24 @@ class MovieRepositoryImpl @Inject constructor(
                         val totalDur = remoteProgress?.duration ?: existing?.totalDuration ?: 0L
                         val timestamp = remoteProgress?.timestamp ?: existing?.timestamp ?: System.currentTimeMillis()
 
-                        var title = existing?.title ?: primaryInfo.cleanTitle.capitalizeWords()
-                        var overview = existing?.overview ?: "Contenido disponible."
-                        var posterUrl = existing?.posterUrl
-                        var backdropUrl = existing?.backdropUrl
-                        var releaseDate = existing?.releaseDate ?: primaryInfo.year ?: "Desconocido"
-                        var rating = existing?.rating ?: 0.0
-                        var genres = existing?.genres ?: emptyList()
-                        var trailerUrl = existing?.trailerUrl
-                        var cast = existing?.cast ?: emptyList()
-                        var duration = existing?.duration
+                        var title = if (hasRenamedFile) primaryInfo.cleanTitle.capitalizeWords() else (existing?.title ?: primaryInfo.cleanTitle.capitalizeWords())
+                        var overview = if (hasRenamedFile) "Contenido disponible." else (existing?.overview ?: "Contenido disponible.")
+                        var posterUrl = if (hasRenamedFile) null else existing?.posterUrl
+                        var backdropUrl = if (hasRenamedFile) null else existing?.backdropUrl
+                        var releaseDate = if (hasRenamedFile) (primaryInfo.year ?: "Desconocido") else (existing?.releaseDate ?: primaryInfo.year ?: "Desconocido")
+                        var rating = if (hasRenamedFile) 0.0 else (existing?.rating ?: 0.0)
+                        var genres = if (hasRenamedFile) emptyList() else (existing?.genres ?: emptyList())
+                        var trailerUrl = if (hasRenamedFile) null else existing?.trailerUrl
+                        var cast = if (hasRenamedFile) emptyList() else (existing?.cast ?: emptyList())
+                        var duration = if (hasRenamedFile) null else existing?.duration
                         var finalLinks = mergedLinks
 
-                        val isCompleteInCache = !posterUrl.isNullOrBlank() && overview != "Cargando metadatos..." && !finalLinks.any { it.thumbnailUri.isNullOrBlank() }
+                        val isCompleteInCache = !hasRenamedFile &&
+                            existing != null &&
+                            !posterUrl.isNullOrBlank() &&
+                            overview != "Cargando metadatos..." &&
+                            overview != "Contenido disponible." &&
+                            !(primaryInfo.isTv && finalLinks.any { it.thumbnailUri.isNullOrBlank() })
 
                         if (!isCompleteInCache) {
                             parallelSemaphore.withPermit {
@@ -676,27 +846,20 @@ class MovieRepositoryImpl @Inject constructor(
                                     val maxSeason = finalLinks.mapNotNull { it.season }.maxOrNull()
                                     val tmdbLang = LanguageManager.getTmdbLanguageCode(context)
                                     val tmdbData = tmdbEnricher.fetchTmdbData(primaryInfo, maxSeason, tmdbLang)
-                                    tmdbData?.let { data ->
-                                        // Igual que en el detalle: el refresh (p. ej. al cambiar
-                                        // idioma) solo rellena huecos, no cambia título/portada.
-                                        if (existing == null || title.isBlank() ||
-                                            title.equals(primaryInfo.cleanTitle, ignoreCase = true)
-                                        ) {
-                                            title = data.title
-                                        }
-                                        if (overview.isBlank() || overview == "Cargando metadatos..." ||
-                                            overview == "Contenido disponible."
-                                        ) {
-                                            overview = data.overview
-                                        }
-                                        if (posterUrl.isNullOrBlank()) posterUrl = data.posterUrl
-                                        if (backdropUrl.isNullOrBlank()) backdropUrl = data.backdropUrl
-                                        if (rating == 0.0) rating = data.rating
-                                        if (genres.isEmpty()) genres = data.genres
-                                        if (trailerUrl.isNullOrBlank()) trailerUrl = data.trailerUrl
-                                        if (cast.isEmpty()) cast = data.cast
-                                        if (duration.isNullOrBlank()) duration = data.duration
+
+                                    if (tmdbData != null) {
+                                        title = tmdbData.title
+                                        overview = tmdbData.overview
+                                        posterUrl = tmdbData.posterUrl ?: posterUrl
+                                        backdropUrl = tmdbData.backdropUrl ?: backdropUrl
+                                        rating = tmdbData.rating
+                                        genres = tmdbData.genres
+                                        trailerUrl = tmdbData.trailerUrl ?: trailerUrl
+                                        cast = tmdbData.cast
+                                        duration = tmdbData.duration ?: duration
+                                        if (!tmdbData.releaseDate.isNullOrBlank()) releaseDate = tmdbData.releaseDate
                                     }
+                                    Unit
                                 } catch (e: Exception) {
                                     Log.e("PrimazoSync", "Error enriqueciendo ${primaryInfo.cleanTitle}: ${e.message}")
                                 }
@@ -756,8 +919,10 @@ class MovieRepositoryImpl @Inject constructor(
                         movieDao.deleteMovies(deletedByAdminEntities)
                     }
                 }
+                Unit
             } catch (e: Exception) {
                 Log.e("PrimazoSync", "Error en actualización: ${e.message}")
+            }
             }
         }
     }
@@ -771,71 +936,85 @@ class MovieRepositoryImpl @Inject constructor(
         val allResults = mutableListOf<Triple<String, ServerLink, String>>()
         var rootSucceeded = false
 
-        // Soporte para 3 cuentas de Streamtape por categoría: películas, series y anime, usando el mismo servidor.
-        // Cada archivo usa la credencial de su categoría respectiva. Si faltan credenciales específicas, recurre por defecto.
         val categories = listOf(
             Triple(ContentType.MOVIE, getStreamtapeCredentials(ContentType.MOVIE), "MOVIE"),
             Triple(ContentType.TV, getStreamtapeCredentials(ContentType.TV), "TV"),
             Triple(ContentType.ANIME, getStreamtapeCredentials(ContentType.ANIME), "ANIME")
         )
 
-        for ((contentType, creds, defaultCategoryTag) in categories) {
-            val (login, key) = creds
-            if (login.isBlank() || key.isBlank()) {
-                Log.w("StreamtapeApi", "Streamtape credentials missing for category $contentType. Configura STREAMTAPE_LOGIN_MOVIES/SERIES/ANIME en secrets.properties si deseas separarlas.")
-                continue
-            }
-
-            suspend fun traverseFolder(folderId: String?, parentName: String?): List<Triple<String, ServerLink, String>> {
-                val list = mutableListOf<Triple<String, ServerLink, String>>()
-                try {
-                    val response = streamtapeApi.listFolder(login, key, folderId)
-                    val res = response.result ?: return@traverseFolder list
-                    if (folderId == null) {
-                        rootSucceeded = true
-                    }
-
-                    res.files?.forEach { file ->
-                        val fileName = file.name.lowercase()
-                        if (videoExtensions.any { fileName.endsWith(it) }) {
-                            val name = if (parentName != null && file.name.length < 10) "$parentName ${file.name}" else file.name
-                            val parsed = FileNameParser.parseFileName(name)
-                            val catTag = when {
-                                parsed.isAnime -> "ANIME"
-                                parsed.isTv -> "TV"
-                                else -> defaultCategoryTag
-                            }
-                            list.add(Triple(name, ServerLink("Streamtape", file.linkid, "HD", season = parsed.season, episode = parsed.episode, language = parsed.language), catTag))
-                        }
-                    }
-
-                    val subfolderDeferreds = res.folders?.filter { folder ->
-                        val folderName = folder.name.lowercase()
-                        !folderName.contains("thumbnail") && !folderName.startsWith(".")
-                    }?.map { folder ->
-                        async(Dispatchers.IO) {
-                            traverseFolder(folder.id, folder.name)
-                        }
-                    } ?: emptyList()
-
-                    subfolderDeferreds.awaitAll().forEach { subList ->
-                        list.addAll(subList)
-                    }
-                } catch (e: Exception) {
-                    Log.e("StreamtapeApi", "Error traversing folder id=$folderId for category $contentType: ${e.message}")
+        val deferredScans = categories.map { (contentType, creds, defaultCategoryTag) ->
+            async(Dispatchers.IO) {
+                val (login, key) = creds
+                if (login.isBlank() || key.isBlank()) {
+                    return@async emptyList<Triple<String, ServerLink, String>>()
                 }
-                return@traverseFolder list
-            }
 
-            val categoryResults = traverseFolder(null, null)
-            allResults.addAll(categoryResults)
+                suspend fun traverseFolder(folderId: String?, parentName: String?, forcedCategory: String?): List<Triple<String, ServerLink, String>> {
+                    val list = mutableListOf<Triple<String, ServerLink, String>>()
+                    try {
+                        val response = withTimeoutOrNull(7_000L) {
+                            streamtapeApi.listFolder(login, key, folderId)
+                        } ?: return@traverseFolder list
+
+                        val res = response.result ?: return@traverseFolder list
+                        if (folderId == null) {
+                            rootSucceeded = true
+                        }
+
+                        res.files?.forEach { file ->
+                            val fileName = file.name.lowercase()
+                            if (videoExtensions.any { fileName.endsWith(it) }) {
+                                val name = if (parentName != null && file.name.length < 10) "$parentName ${file.name}" else file.name
+                                val parsed = FileNameParser.parseFileName(name)
+                                val catTag = forcedCategory ?: when {
+                                    parsed.isAnime -> "ANIME"
+                                    parsed.isTv -> "TV"
+                                    else -> defaultCategoryTag
+                                }
+                                list.add(Triple(name, ServerLink("Streamtape", file.linkid, "HD", season = parsed.season, episode = parsed.episode, language = parsed.language, fileName = name), catTag))
+                            }
+                        }
+
+                        res.folders?.filter { folder ->
+                            val folderName = folder.name.lowercase()
+                            !folderName.contains("thumbnail") && !folderName.startsWith(".")
+                        }?.map { folder ->
+                            async(Dispatchers.IO) {
+                                val folderLower = folder.name.lowercase()
+                                val subCategory = when {
+                                    forcedCategory != null -> forcedCategory
+                                    folderLower.contains("pelicula") || folderLower.contains("movie") || folderLower.contains("cine") -> "MOVIE"
+                                    folderLower.contains("serie") || folderLower.contains("tv") || folderLower.contains("show") || folderLower.contains("temporada") -> "TV"
+                                    folderLower.contains("anime") -> "ANIME"
+                                    else -> null
+                                }
+                                traverseFolder(folder.id, folder.name, subCategory)
+                            }
+                        }?.awaitAll()?.forEach { subList ->
+                            list.addAll(subList)
+                        }
+                    } catch (e: Exception) {
+                        Log.e("StreamtapeApi", "Error traversing folder id=$folderId for category $contentType: ${e.message}")
+                    }
+                    return list
+                }
+
+                traverseFolder(null, null, null)
+            }
+        }
+
+        deferredScans.awaitAll().forEach { catList ->
+            allResults.addAll(catList)
         }
 
         if (allResults.isEmpty() && streamtapeLogin.isNotBlank() && streamtapeKey.isNotBlank()) {
             try {
-                suspend fun traverseFolderDefault(folderId: String?, parentName: String?): List<Triple<String, ServerLink, String>> {
+                suspend fun traverseFolderDefault(folderId: String?, parentName: String?, forcedCategory: String?): List<Triple<String, ServerLink, String>> {
                     val list = mutableListOf<Triple<String, ServerLink, String>>()
-                    val response = streamtapeApi.listFolder(streamtapeLogin, streamtapeKey, folderId)
+                    val response = withTimeoutOrNull(7_000L) {
+                        streamtapeApi.listFolder(streamtapeLogin, streamtapeKey, folderId)
+                    } ?: return@traverseFolderDefault list
+
                     val res = response.result ?: return@traverseFolderDefault list
                     if (folderId == null) {
                         rootSucceeded = true
@@ -845,22 +1024,34 @@ class MovieRepositoryImpl @Inject constructor(
                         if (videoExtensions.any { fileName.endsWith(it) }) {
                             val name = if (parentName != null && file.name.length < 10) "$parentName ${file.name}" else file.name
                             val parsed = FileNameParser.parseFileName(name)
-                            val catTag = if (parsed.isAnime) "ANIME" else if (parsed.isTv) "TV" else "MOVIE"
-                            list.add(Triple(name, ServerLink("Streamtape", file.linkid, "HD", season = parsed.season, episode = parsed.episode, language = parsed.language), catTag))
+                            val catTag = forcedCategory ?: when {
+                                parsed.isAnime -> "ANIME"
+                                parsed.isTv -> "TV"
+                                else -> "MOVIE"
+                            }
+                            list.add(Triple(name, ServerLink("Streamtape", file.linkid, "HD", season = parsed.season, episode = parsed.episode, language = parsed.language, fileName = name), catTag))
                         }
                     }
                     res.folders?.filter { !it.name.lowercase().contains("thumbnail") && !it.name.lowercase().startsWith(".") }?.forEach { folder ->
-                        list.addAll(traverseFolderDefault(folder.id, folder.name))
+                        val folderLower = folder.name.lowercase()
+                        val subCategory = when {
+                            forcedCategory != null -> forcedCategory
+                            folderLower.contains("pelicula") || folderLower.contains("movie") || folderLower.contains("cine") -> "MOVIE"
+                            folderLower.contains("serie") || folderLower.contains("tv") || folderLower.contains("show") || folderLower.contains("temporada") -> "TV"
+                            folderLower.contains("anime") -> "ANIME"
+                            else -> null
+                        }
+                        list.addAll(traverseFolderDefault(folder.id, folder.name, subCategory))
                     }
                     return list
                 }
-                allResults.addAll(traverseFolderDefault(null, null))
+                allResults.addAll(traverseFolderDefault(null, null, null))
             } catch (e: Exception) {
                 Log.e("StreamtapeApi", "Error traversing default folder: ${e.message}")
             }
         }
 
-        Log.d("StreamtapeApi", "Total Streamtape files found across category accounts: ${allResults.size}, rootSucceeded=$rootSucceeded")
+        Log.d("StreamtapeApi", "Total Streamtape files found across category accounts (Parallel): ${allResults.size}, rootSucceeded=$rootSucceeded")
         allResults to rootSucceeded
     }
 

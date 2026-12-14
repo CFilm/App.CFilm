@@ -49,6 +49,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -63,7 +65,37 @@ import com.cfilm.app.ui.components.ParticleLoading
 import com.cfilm.app.ui.screens.player.components.VerticalProgressBar
 import com.cfilm.app.ui.screens.player.components.formatMillis
 import com.google.android.gms.cast.framework.CastButtonFactory
+import com.google.android.gms.cast.framework.CastContext
+import androidx.media3.cast.CastPlayer
 import kotlinx.coroutines.delay
+
+private fun createCastMediaItem(
+    rawUrl: String,
+    title: String,
+    subtitle: String?,
+    artworkUrl: String?
+): MediaItem {
+    val safeUrl = when {
+        rawUrl.startsWith("//") -> "https:$rawUrl"
+        rawUrl.startsWith("http://") -> rawUrl.replace("http://", "https://")
+        else -> rawUrl
+    }
+    val mimeType = when {
+        safeUrl.contains(".m3u8", ignoreCase = true) -> MimeTypes.APPLICATION_M3U8
+        else -> MimeTypes.VIDEO_MP4
+    }
+    return MediaItem.Builder()
+        .setUri(safeUrl)
+        .setMimeType(mimeType)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setSubtitle(subtitle ?: title)
+                .setArtworkUri(artworkUrl?.let { android.net.Uri.parse(it) })
+                .build()
+        )
+        .build()
+}
 
 @SuppressLint("SourceLockedOrientationActivity")
 @Composable
@@ -135,6 +167,7 @@ fun PlayerScreen(
                 Box(modifier = Modifier.fillMaxSize()) {
                     NativePlayer(
                         movieTitle = state.movie.title,
+                        backdropUrl = state.movie.backdropUrl ?: state.movie.posterUrl,
                         currentLink = state.currentLink,
                         allMovieLinks = state.movie.serverLinks,
                         isSeries = isSeries,
@@ -145,7 +178,7 @@ fun PlayerScreen(
                         onNext = state.nextLink?.let { next ->
                             {
                                 activity?.let { act ->
-                                    adsManager.showRewardedVideo(act) {
+                                    adsManager.showRewardedVideoForContent(act, state.movie.contentType) {
                                         viewModel.loadVideo(next.serverName, next.fileId, state.movie.id)
                                     }
                                 } ?: viewModel.loadVideo(next.serverName, next.fileId, state.movie.id)
@@ -154,7 +187,7 @@ fun PlayerScreen(
                         onPrev = state.prevLink?.let { prev ->
                             {
                                 activity?.let { act ->
-                                    adsManager.showRewardedVideo(act) {
+                                    adsManager.showRewardedVideoForContent(act, state.movie.contentType) {
                                         viewModel.loadVideo(prev.serverName, prev.fileId, state.movie.id)
                                     }
                                 } ?: viewModel.loadVideo(prev.serverName, prev.fileId, state.movie.id)
@@ -222,6 +255,7 @@ fun PlayerScreen(
 @Composable
 fun NativePlayer(
     movieTitle: String,
+    backdropUrl: String? = null,
     currentLink: ServerLink?,
     allMovieLinks: List<ServerLink> = emptyList(),
     isSeries: Boolean,
@@ -290,28 +324,36 @@ fun NativePlayer(
         ExoPlayer.Builder(context).build()
     }
 
+    val castPlayer = remember(context) {
+        try {
+            val castContext = CastContext.getSharedInstance(context)
+            CastPlayer(castContext)
+        } catch (e: Exception) {
+            Log.e("CastPlayer", "Error initializing CastPlayer: ${e.message}")
+            null
+        }
+    }
+
+    var isCasting by remember { mutableStateOf(false) }
+
+    val activePlayer: Player = if (isCasting && castPlayer != null) castPlayer else exoPlayer
+
     LaunchedEffect(videoUrl) {
         try {
-            exoPlayer.stop()
-            exoPlayer.clearMediaItems()
+            activePlayer.stop()
+            activePlayer.clearMediaItems()
             currentPosition = 0L
             duration = 0L
             autoNextCanceled = false
             autoNextTriggered = false
             autoNextCountdown = 6
-            val dataSourceFactory = DefaultHttpDataSource.Factory().apply {
-                if (headers.isNotEmpty()) {
-                    setDefaultRequestProperties(headers)
-                }
-            }
-            val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory)
-                .createMediaSource(MediaItem.fromUri(videoUrl))
-            exoPlayer.setMediaSource(mediaSource)
-            exoPlayer.prepare()
+            val mediaItem = createCastMediaItem(videoUrl, movieTitle, currentLink?.fileName, backdropUrl)
+            activePlayer.setMediaItem(mediaItem)
+            activePlayer.prepare()
             if (resumePosition > 0) {
-                exoPlayer.seekTo(resumePosition)
+                activePlayer.seekTo(resumePosition)
             }
-            exoPlayer.playWhenReady = true
+            activePlayer.playWhenReady = true
         } catch (e: Throwable) {
             Log.e("NativePlayer", "Error preparing video playback safely: ${e.message}", e)
             onError("No se pudo reproducir el video. Inténtalo de nuevo", false)
@@ -351,14 +393,75 @@ fun NativePlayer(
             }
             if (autoNextCountdown <= 0 && !autoNextCanceled && !autoNextTriggered) {
                 autoNextTriggered = true
-                exoPlayer.stop()
+                activePlayer.stop()
                 onNext?.invoke()
             }
         }
     }
 
-    DisposableEffect(Unit) {
-        val listener = object : Player.Listener {
+    DisposableEffect(castPlayer, exoPlayer) {
+        val sessionManager = try {
+            CastContext.getSharedInstance(context).sessionManager
+        } catch (_: Exception) {
+            null
+        }
+
+        val listener = object : com.google.android.gms.cast.framework.SessionManagerListener<com.google.android.gms.cast.framework.CastSession> {
+            override fun onSessionStarting(session: com.google.android.gms.cast.framework.CastSession) {}
+            override fun onSessionStarted(session: com.google.android.gms.cast.framework.CastSession, sessionId: String) {
+                try {
+                    isCasting = true
+                    val pos = exoPlayer.currentPosition
+                    exoPlayer.pause()
+                    castPlayer?.let { cp ->
+                        val mediaItem = createCastMediaItem(videoUrl, movieTitle, currentLink?.fileName, backdropUrl)
+                        cp.setMediaItem(mediaItem)
+                        cp.prepare()
+                        cp.seekTo(pos)
+                        cp.play()
+                    }
+                } catch (e: Exception) {
+                    Log.e("CastPlayer", "Error onSessionStarted: ${e.message}", e)
+                }
+            }
+            override fun onSessionStartFailed(session: com.google.android.gms.cast.framework.CastSession, error: Int) {}
+            override fun onSessionResuming(session: com.google.android.gms.cast.framework.CastSession, sessionId: String) {}
+            override fun onSessionResumed(session: com.google.android.gms.cast.framework.CastSession, wasSuspended: Boolean) {
+                try {
+                    isCasting = true
+                    val pos = exoPlayer.currentPosition
+                    exoPlayer.pause()
+                    castPlayer?.let { cp ->
+                        val mediaItem = createCastMediaItem(videoUrl, movieTitle, currentLink?.fileName, backdropUrl)
+                        cp.setMediaItem(mediaItem)
+                        cp.prepare()
+                        cp.seekTo(pos)
+                        cp.play()
+                    }
+                } catch (e: Exception) {
+                    Log.e("CastPlayer", "Error onSessionResumed: ${e.message}", e)
+                }
+            }
+            override fun onSessionSuspended(session: com.google.android.gms.cast.framework.CastSession, reason: Int) {}
+            override fun onSessionEnding(session: com.google.android.gms.cast.framework.CastSession) {}
+            override fun onSessionEnded(session: com.google.android.gms.cast.framework.CastSession, error: Int) {
+                try {
+                    isCasting = false
+                    val pos = castPlayer?.currentPosition ?: 0L
+                    castPlayer?.pause()
+                    exoPlayer.seekTo(pos)
+                    exoPlayer.play()
+                } catch (e: Exception) {
+                    Log.e("CastPlayer", "Error onSessionEnded: ${e.message}", e)
+                }
+            }
+            override fun onSessionResumeFailed(session: com.google.android.gms.cast.framework.CastSession, error: Int) {}
+        }
+
+        sessionManager?.addSessionManagerListener(listener, com.google.android.gms.cast.framework.CastSession::class.java)
+        isCasting = sessionManager?.currentCastSession != null
+
+        val playerListener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 super.onPlayerError(error)
                 Log.e(
@@ -391,23 +494,23 @@ fun NativePlayer(
             override fun onIsPlayingChanged(isPlayingChanged: Boolean) {
                 isPlaying = isPlayingChanged
                 if (!isPlayingChanged) {
-                    onProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+                    onProgress(activePlayer.currentPosition, activePlayer.duration.coerceAtLeast(0L))
                 }
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
-                    duration = exoPlayer.duration.coerceAtLeast(0L)
+                    duration = activePlayer.duration.coerceAtLeast(0L)
                 }
             }
         }
-        exoPlayer.addListener(listener)
+        activePlayer.addListener(playerListener)
 
         val handler = Handler(Looper.getMainLooper())
         val updateRunnable = object : Runnable {
             override fun run() {
-                if (exoPlayer.isPlaying) {
-                    currentPosition = exoPlayer.currentPosition
-                    duration = exoPlayer.duration.coerceAtLeast(0L)
+                if (activePlayer.isPlaying) {
+                    currentPosition = activePlayer.currentPosition
+                    duration = activePlayer.duration.coerceAtLeast(0L)
                     onProgress(currentPosition, duration)
                 }
                 handler.postDelayed(this, 1000)
@@ -417,10 +520,12 @@ fun NativePlayer(
 
         onDispose {
             handler.removeCallbacks(updateRunnable)
-            exoPlayer.removeListener(listener)
+            activePlayer.removeListener(playerListener)
+            sessionManager?.removeSessionManagerListener(listener, com.google.android.gms.cast.framework.CastSession::class.java)
             try {
-                onProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+                onProgress(activePlayer.currentPosition, activePlayer.duration.coerceAtLeast(0L))
             } catch (_: Exception) {}
+            castPlayer?.release()
             exoPlayer.release()
         }
     }

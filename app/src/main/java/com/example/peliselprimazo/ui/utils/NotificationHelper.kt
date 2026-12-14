@@ -75,12 +75,60 @@ class NotificationHelper @Inject constructor(
                     val result = ImageLoader(context).execute(
                         ImageRequest.Builder(context).data(imageUrl).allowHardware(false).build()
                     )
-                    bitmap = (result.drawable as? BitmapDrawable)?.bitmap
+                    val raw = (result.drawable as? BitmapDrawable)?.bitmap
+                    if (raw != null) {
+                        bitmap = createAdaptiveNotificationBitmap(raw, 720, 405)
+                    }
                 } catch (e: Exception) {
                     bitmap = null
                 }
                 buildAndNotify(bitmap)
             }
         }
+    }
+
+    private fun createAdaptiveNotificationBitmap(source: Bitmap, targetWidth: Int = 720, targetHeight: Int = 405): Bitmap {
+        val sourceWidth = source.width
+        val sourceHeight = source.height
+        val targetAspect = targetWidth.toFloat() / targetHeight.toFloat()
+        val sourceAspect = sourceWidth.toFloat() / sourceHeight.toFloat()
+
+        val cropWidth: Int
+        val cropHeight: Int
+        if (sourceAspect > targetAspect) {
+            cropHeight = sourceHeight
+            cropWidth = (sourceHeight * targetAspect).toInt()
+        } else {
+            cropWidth = sourceWidth
+            cropHeight = (sourceWidth / targetAspect).toInt()
+        }
+
+        val cropX = (sourceWidth - cropWidth) / 2
+        val cropY = (sourceHeight - cropHeight) / 2
+
+        val cropped = Bitmap.createBitmap(source, cropX, cropY, cropWidth, cropHeight)
+        return Bitmap.createScaledBitmap(cropped, targetWidth, targetHeight, true)
+    }
+
+    fun showUpdateAvailableNotification(versionName: String, updateUrl: String) {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            putExtra("UPDATE_URL", updateUrl)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context, 1001, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, "content_updates")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF1D91C1.toInt())
+            .setContentTitle("Actualización disponible (v$versionName)")
+            .setContentText("Hay una nueva versión de CFilm disponible. Toca para actualizar.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+
+        notificationManager.notify(9999, builder.build())
     }
 }

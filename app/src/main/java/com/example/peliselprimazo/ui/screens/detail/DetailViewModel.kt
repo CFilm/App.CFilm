@@ -48,19 +48,36 @@ class DetailViewModel @Inject constructor(
     private val _downloadAdState = MutableStateFlow<DownloadAdState?>(null)
     val downloadAdState: StateFlow<DownloadAdState?> = _downloadAdState.asStateFlow()
 
-    fun prepareDownload(movieTitle: String, serverLink: ServerLink, isEpisode: Boolean = false) {
-        _downloadAdState.value = DownloadAdState(
-            serverLink = serverLink,
-            movieTitle = movieTitle,
-            isEpisode = isEpisode,
-            season = serverLink.season,
-            episode = serverLink.episode,
-            episodeTitle = serverLink.episodeTitle,
-            adsWatched = 0,
-            isProcessing = false,
-            statusMessage = null,
-            isCompleted = false
-        )
+    fun prepareDownload(activity: Activity, movieTitle: String, serverLink: ServerLink, isEpisode: Boolean = false) {
+        val isUserVip = adsManager.isVip.value
+        if (isUserVip) {
+            _downloadAdState.value = DownloadAdState(
+                serverLink = serverLink,
+                movieTitle = movieTitle,
+                isEpisode = isEpisode,
+                season = serverLink.season,
+                episode = serverLink.episode,
+                episodeTitle = serverLink.episodeTitle,
+                adsWatched = 2,
+                isProcessing = false,
+                statusMessage = "Usuario VIP: Descarga directa iniciada.",
+                isCompleted = true
+            )
+            startFileDownload(activity)
+        } else {
+            _downloadAdState.value = DownloadAdState(
+                serverLink = serverLink,
+                movieTitle = movieTitle,
+                isEpisode = isEpisode,
+                season = serverLink.season,
+                episode = serverLink.episode,
+                episodeTitle = serverLink.episodeTitle,
+                adsWatched = 0,
+                isProcessing = false,
+                statusMessage = null,
+                isCompleted = false
+            )
+        }
     }
 
     fun dismissDownloadDialog() {
@@ -78,7 +95,7 @@ class DetailViewModel @Inject constructor(
             statusMessage = "Cargando anuncio $nextAdNumber de 2..."
         )
 
-        showRewardedVideo(activity, "download_ad_$nextAdNumber") {
+        showRewardedVideo(activity, "Descargas_CFilm") {
             val updatedState = _downloadAdState.value ?: return@showRewardedVideo
             val newAdsWatched = updatedState.adsWatched + 1
             val completed = newAdsWatched >= 2
@@ -153,27 +170,87 @@ class DetailViewModel @Inject constructor(
     val isServerOnline = repository.isServerOnline
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
-    val isFavorito = repository.isMovieLiked(movieId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    private val _overrideFavorito = MutableStateFlow<Boolean?>(null)
+    private val _overrideViendo = MutableStateFlow<Boolean?>(null)
+    private val _overrideTerminado = MutableStateFlow<Boolean?>(null)
+    private val _overrideVerDespues = MutableStateFlow<Boolean?>(null)
 
-    val isViendo = repository.getAllContent().map { list ->
-        list.any { it.id == movieId && it.isWatching }
+    val isFavorito: StateFlow<Boolean> = combine(
+        repository.isMovieLiked(movieId),
+        _overrideFavorito
+    ) { repoVal, override ->
+        override ?: repoVal
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    val isTerminado = repository.isMovieFinished(movieId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val isViendo: StateFlow<Boolean> = combine(
+        repository.getAllContent().map { list -> list.any { it.id == movieId && it.isWatching } },
+        _overrideViendo
+    ) { repoVal, override ->
+        override ?: repoVal
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    val isVerDespues = repository.isMovieInWatchLater(movieId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val isTerminado: StateFlow<Boolean> = combine(
+        repository.isMovieFinished(movieId),
+        _overrideTerminado
+    ) { repoVal, override ->
+        override ?: repoVal
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    val similarContent: StateFlow<List<Movie>> = repository.getAllContent().map { list ->
-        val currentMovie = (_uiState.value as? DetailUiState.Success)?.movie
-        list.filter { movie ->
-            movie.id != movieId && (
-                (currentMovie != null && movie.contentType == currentMovie.contentType) ||
-                movie.genres.any { genre -> currentMovie?.genres?.contains(genre) == true }
+    val isVerDespues: StateFlow<Boolean> = combine(
+        repository.isMovieInWatchLater(movieId),
+        _overrideVerDespues
+    ) { repoVal, override ->
+        override ?: repoVal
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val similarContent: StateFlow<List<Movie>> = combine(
+        repository.getAllContent(),
+        _uiState
+    ) { allMovies, state ->
+        val currentMovie = (state as? DetailUiState.Success)?.movie ?: return@combine emptyList()
+        val currentGenres = currentMovie.genres.map { it.lowercase() }.toSet()
+        val currentTitleWords = currentMovie.title.lowercase()
+            .split(" ", "-", ":", "_", ".")
+            .filter { it.length > 3 }
+            .toSet()
+
+        allMovies
+            .filter { it.id != movieId }
+            .map { movie ->
+                var score = 0
+
+                // Match content type (Pelicula vs Serie vs Anime)
+                if (movie.contentType == currentMovie.contentType) {
+                    score += 3
+                }
+
+                // Match shared genres (+4 por cada género compartido)
+                val sharedGenresCount = movie.genres.count { it.lowercase() in currentGenres }
+                score += sharedGenresCount * 4
+
+                // Match keywords in title (ej. sagas/franquicias "Avatar", "Spider-Man", "Batman")
+                val movieTitleWords = movie.title.lowercase()
+                    .split(" ", "-", ":", "_", ".")
+                    .filter { it.length > 3 }
+                val sharedKeywords = movieTitleWords.count { it in currentTitleWords }
+                score += sharedKeywords * 5
+
+                // User preferences (favoritos / guardados)
+                if (movie.isLiked) score += 2
+                if (movie.isSaved) score += 1
+
+                // Rating bonus
+                if (movie.rating > 0.0) score += (movie.rating / 2.0).toInt()
+
+                movie to score
+            }
+            .filter { it.second > 0 }
+            .sortedWith(
+                compareByDescending<Pair<Movie, Int>> { it.second }
+                    .thenByDescending { it.first.rating }
             )
-        }.take(10)
+            .map { it.first }
+            .take(12)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
@@ -195,6 +272,23 @@ class DetailViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 _uiState.value = DetailUiState.Error(e.message ?: "Error desconocido")
+            }
+        }
+    }
+
+    fun refreshMovie() {
+        viewModelScope.launch {
+            _uiState.value = DetailUiState.Loading
+            try {
+                repository.refreshMovieById(movieId)
+                val movie = getMovieDetailUseCase(movieId)
+                if (movie != null) {
+                    _uiState.value = DetailUiState.Success(movie)
+                } else {
+                    _uiState.value = DetailUiState.Error("No se encontró el contenido")
+                }
+            } catch (e: Exception) {
+                _uiState.value = DetailUiState.Error(e.message ?: "Error al actualizar")
             }
         }
     }
@@ -238,18 +332,39 @@ class DetailViewModel @Inject constructor(
         }
     }
 
-    fun toggleFavorito() { viewModelScope.launch { toggleLikeUseCase(movieId) } }
-    fun toggleViendo() { viewModelScope.launch { repository.addToWatching(movieId) } }
-    fun toggleTerminado() { viewModelScope.launch { repository.toggleFinished(movieId) } }
-    fun toggleVerDespues() { viewModelScope.launch { repository.toggleWatchLater(movieId) } }
+    fun toggleFavorito() {
+        val nextVal = !isFavorito.value
+        _overrideFavorito.value = nextVal
+        viewModelScope.launch { toggleLikeUseCase(movieId) }
+    }
+    fun toggleViendo() {
+        val nextVal = !isViendo.value
+        _overrideViendo.value = nextVal
+        viewModelScope.launch { repository.addToWatching(movieId) }
+    }
+    fun toggleTerminado() {
+        val nextVal = !isTerminado.value
+        _overrideTerminado.value = nextVal
+        viewModelScope.launch { repository.toggleFinished(movieId) }
+    }
+    fun toggleVerDespues() {
+        val nextVal = !isVerDespues.value
+        _overrideVerDespues.value = nextVal
+        viewModelScope.launch { repository.toggleWatchLater(movieId) }
+    }
 
     fun isGuestMode(): Boolean = repository.isGuestMode()
 
     fun continueAsGuest(onSuccess: () -> Unit) {
+        continueAsGuest("Invitado", onSuccess)
+    }
+
+    fun continueAsGuest(guestName: String = "Invitado", onSuccess: () -> Unit) {
         viewModelScope.launch {
             _isLoadingAuth.value = true
             _error.value = null
             try {
+                repository.continueAsGuest(guestName)
                 if (repository.loginAnonymously()) {
                     analyticsHelper.logGuestModeEntered()
                     _isLoadingAuth.value = false

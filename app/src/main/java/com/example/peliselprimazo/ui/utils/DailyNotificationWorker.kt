@@ -107,7 +107,7 @@ class DailyNotificationWorker(
                         val result = loader.execute(req)
                         val originalBitmap = (result.drawable as? BitmapDrawable)?.bitmap
                         if (originalBitmap != null) {
-                            resizedBitmap = centerCropBitmap(originalBitmap, 1024, 512)
+                            resizedBitmap = centerCropBitmap(originalBitmap, 720, 405)
                         }
                     } catch (e: Exception) {
                         Log.e(tag, "Error cargando portada: ${e.message}")

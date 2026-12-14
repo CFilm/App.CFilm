@@ -1,11 +1,15 @@
 package com.cfilm.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
@@ -16,9 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
@@ -32,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.delay
 
 @Composable
 fun AuthDialog(
@@ -40,7 +41,7 @@ fun AuthDialog(
     error: String?,
     onLogin: (String, String) -> Unit,
     onRegister: (String, String, String) -> Unit,
-    onGuestLogin: () -> Unit,
+    onGuestLogin: (String) -> Unit,
     onResetPassword: ((String, (Boolean, String) -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -48,21 +49,13 @@ fun AuthDialog(
     var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var guestAlias by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var isResetSuccess by remember { mutableStateOf<Boolean?>(null) }
     var resetFeedback by remember { mutableStateOf<String?>(null) }
-    
-    val focusManager = LocalFocusManager.current
-    val guestFocusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) {
-        delay(150)
-        try {
-            guestFocusRequester.requestFocus()
-        } catch (_: Exception) {
-            // Ignore focus exception if not available
-        }
-    }
+    val focusManager = LocalFocusManager.current
+    val primaryRed = Color(0xFFE50914)
 
     val actionTrigger = {
         focusManager.clearFocus()
@@ -87,96 +80,95 @@ fun AuthDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .wrapContentHeight()
-                .padding(vertical = 24.dp),
+                .padding(vertical = 16.dp),
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xFF121212),
-            border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(0.2f), Color.Transparent)))
+            color = Color(0xFF141414),
+            border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(0.15f), Color.Transparent)))
         ) {
             Column(
                 modifier = Modifier
-                    .padding(30.dp)
-                    .fillMaxWidth(),
+                    .padding(24.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(
-                    modifier = Modifier.size(64.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                // Selector de Pestañas (Iniciar Sesión / Registrarse)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF222222))
+                        .padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isRegisterMode) Icons.Default.Person else Icons.Default.Lock,
-                            contentDescription = null,
-                            modifier = Modifier.size(32.dp),
-                            tint = MaterialTheme.colorScheme.primary
+                    val loginBg by animateColorAsState(if (!isRegisterMode) primaryRed else Color.Transparent, label = "loginBg")
+                    val registerBg by animateColorAsState(if (isRegisterMode) primaryRed else Color.Transparent, label = "registerBg")
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(loginBg)
+                            .clickable {
+                                isRegisterMode = false
+                                resetFeedback = null
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Iniciar Sesión",
+                            color = Color.White,
+                            fontWeight = if (!isRegisterMode) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 14.sp
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(registerBg)
+                            .clickable {
+                                isRegisterMode = true
+                                resetFeedback = null
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Registrarse",
+                            color = Color.White,
+                            fontWeight = if (isRegisterMode) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 14.sp
                         )
                     }
                 }
 
                 Spacer(Modifier.height(24.dp))
 
+                // Título y Subtítulo dinámico
                 Text(
-                    text = if (isRegisterMode) "Únete a CFilm" else "¡Hola de nuevo!",
+                    text = if (isRegisterMode) "Crea tu cuenta CFilm" else "¡Hola de nuevo!",
                     style = MaterialTheme.typography.headlineSmall,
                     color = Color.White,
                     fontWeight = FontWeight.Black,
                     textAlign = TextAlign.Center
                 )
-                
+
                 Text(
-                    text = if (isRegisterMode) "Regístrate para ver todo el contenido" else "Inicia sesión para continuar viendo",
+                    text = if (isRegisterMode)
+                        "Regístrate con tu correo para guardar todo tu progreso"
+                    else
+                        "Inicia sesión con tu correo para continuar viendo",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Gray,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 8.dp)
+                    modifier = Modifier.padding(top = 6.dp, bottom = 24.dp)
                 )
 
-                Spacer(Modifier.height(32.dp))
-
-                // Botón destacado "Continuar como invitado" (#E50914) con foco automático por defecto para Android TV / TV Box
-                var isGuestButtonFocused by remember { mutableStateOf(false) }
-
-                Button(
-                    onClick = onGuestLogin,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .focusRequester(guestFocusRequester)
-                        .onFocusChanged { isGuestButtonFocused = it.isFocused },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFE50914),
-                        contentColor = Color.White
-                    ),
-                    border = if (isGuestButtonFocused) BorderStroke(3.dp, Color.White) else null,
-                    enabled = !isLoading
-                ) {
-                    Text(
-                        text = "CONTINUAR COMO INVITADO",
-                        fontWeight = FontWeight.Black,
-                        fontSize = 14.sp,
-                        letterSpacing = 1.sp
-                    )
-                }
-
-                Spacer(Modifier.height(20.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = Color.DarkGray)
-                    Text(
-                        text = " o accede con tu cuenta ",
-                        color = Color.Gray,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = Color.DarkGray)
-                }
-
-                Spacer(Modifier.height(20.dp))
-
+                // Campos del Formulario
                 if (isRegisterMode) {
                     AuthTextField(
                         value = username,
@@ -185,7 +177,7 @@ fun AuthDialog(
                         icon = Icons.Default.Person,
                         onImeAction = actionTrigger
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
                 }
 
                 AuthTextField(
@@ -197,7 +189,7 @@ fun AuthDialog(
                     onImeAction = actionTrigger
                 )
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
 
                 AuthTextField(
                     value = password,
@@ -218,7 +210,7 @@ fun AuthDialog(
                     ) {
                         Text(
                             text = "¿Olvidaste tu contraseña?",
-                            color = MaterialTheme.colorScheme.primary,
+                            color = primaryRed,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clickable(enabled = !isLoading) {
@@ -248,7 +240,7 @@ fun AuthDialog(
                     val textColor = when (isResetSuccess) {
                         true -> Color(0xFF4CAF50)
                         false -> MaterialTheme.colorScheme.error
-                        null -> MaterialTheme.colorScheme.primary
+                        null -> primaryRed
                     }
                     Text(
                         text = resetFeedback!!,
@@ -265,13 +257,15 @@ fun AuthDialog(
                         text = error,
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 16.dp),
+                        modifier = Modifier.padding(top = 12.dp),
                         textAlign = TextAlign.Center
                     )
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(20.dp))
 
+                // Botón Principal de Inicio de Sesión / Registro
+                val isFormValid = email.isNotBlank() && password.isNotBlank() && (!isRegisterMode || username.isNotBlank())
                 Button(
                     onClick = actionTrigger,
                     modifier = Modifier
@@ -279,42 +273,82 @@ fun AuthDialog(
                         .height(52.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.Black
+                        containerColor = if (isFormValid) primaryRed else Color(0xFF333333),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF262626),
+                        disabledContentColor = Color.Gray
                     ),
-                    enabled = !isLoading && email.isNotBlank() && password.isNotBlank() && (!isRegisterMode || username.isNotBlank())
+                    enabled = !isLoading && isFormValid
                 ) {
                     if (isLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.Black, strokeWidth = 3.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White, strokeWidth = 3.dp)
                     } else {
                         Text(
-                            text = if (isRegisterMode) "REGISTRARSE AHORA" else "ENTRAR",
+                            text = if (isRegisterMode) "REGISTRARSE AHORA" else "INICIAR SESIÓN",
                             fontWeight = FontWeight.Black,
-                            letterSpacing = 1.sp
+                            letterSpacing = 1.sp,
+                            fontSize = 14.sp
                         )
                     }
                 }
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(24.dp))
 
+                // Sección o entra sin cuenta
                 Row(
-                    modifier = Modifier.clickable { 
-                        isRegisterMode = !isRegisterMode 
-                        password = ""
-                        resetFeedback = null
-                    },
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFF333333))
                     Text(
-                        text = if (isRegisterMode) "¿Ya tienes cuenta? " else "¿Eres nuevo? ",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.Gray
+                        text = " o entra sin cuenta ",
+                        color = Color.Gray,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp)
                     )
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFF333333))
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                // Campo de Alias de invitado
+                OutlinedTextField(
+                    value = guestAlias,
+                    onValueChange = { guestAlias = it },
+                    label = { Text("Alias de invitado...", fontSize = 13.sp) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = primaryRed,
+                        unfocusedBorderColor = Color(0xFF333333),
+                        focusedLabelColor = primaryRed,
+                        unfocusedLabelColor = Color.Gray
+                    )
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                // Botón CONTINUAR COMO INVITADO
+                Button(
+                    onClick = { onGuestLogin(guestAlias.ifBlank { "Invitado" }) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primaryRed,
+                        contentColor = Color.White
+                    ),
+                    enabled = !isLoading
+                ) {
                     Text(
-                        text = if (isRegisterMode) "Entra aquí" else "Regístrate",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
+                        text = "CONTINUAR COMO INVITADO",
+                        fontWeight = FontWeight.Black,
+                        fontSize = 14.sp,
+                        letterSpacing = 1.sp
                     )
                 }
             }
@@ -364,11 +398,11 @@ fun AuthTextField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = Color.White,
             unfocusedTextColor = Color.White,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            focusedBorderColor = Color(0xFFE50914),
             unfocusedBorderColor = Color(0xFF333333),
-            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            focusedLabelColor = Color(0xFFE50914),
             unfocusedLabelColor = Color.Gray,
-            focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
+            focusedLeadingIconColor = Color(0xFFE50914),
             unfocusedLeadingIconColor = Color.Gray
         )
     )

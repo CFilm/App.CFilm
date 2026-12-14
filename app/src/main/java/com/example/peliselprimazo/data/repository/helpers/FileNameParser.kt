@@ -30,9 +30,14 @@ object FileNameParser {
         val nameWithoutExt = fileName.replace(Regex("\\.(mp4|mkv|avi|mov|wmv|flv|webm|m3u8)$", RegexOption.IGNORE_CASE), "")
         var name = nameWithoutExt.replace(Regex("[._\\-/]"), " ")
 
+        val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
         val yearPattern = Pattern.compile("\\b(19|20)\\d{2}\\b")
         val yearMatcher = yearPattern.matcher(name)
-        val year = if (yearMatcher.find()) yearMatcher.group() else null
+        val year = if (yearMatcher.find()) {
+            val matchedYear = yearMatcher.group()
+            val yearInt = matchedYear.toIntOrNull() ?: 0
+            if (yearInt in 1920..(currentYear + 1)) matchedYear else null
+        } else null
 
         var season: Int? = null
         var episode: Int? = null
@@ -103,14 +108,14 @@ object FileNameParser {
         }
 
         var cleanTitle = name
-        
+
         if (seMatch != null) {
             val index = cleanTitle.indexOf(seMatch)
             if (index != -1) {
                 cleanTitle = cleanTitle.substring(0, index)
             }
         }
-        
+
         if (year != null) {
             cleanTitle = cleanTitle.replace(year, "")
         }
@@ -127,15 +132,9 @@ object FileNameParser {
             else -> "Latino"
         }
 
-        // "Jujutsu Kaisen la película" debe buscarse como "Jujutsu Kaisen" en TMDB.
-        cleanTitle = cleanTitle.replace(
-            Regex("(?i)\\b(la\\s+pel[ií]cula|pel[ií]cula|the\\s+movie|movie)\\b"),
-            ""
-        )
-
         val noiseTags = listOf(
-            "1080p", "720p", "480p", "h264", "h265", "x264", "x265", 
-            "bluray", "webrip", "latino", "español", "castellano", "dual", 
+            "1080p", "720p", "480p", "h264", "h265", "x264", "x265",
+            "bluray", "webrip", "latino", "español", "castellano", "dual",
             "sub", "subs", "subtitulado", "multi", "hdrip", "dvdrip", "remux", "streamtape",
             "ingles", "english", "aleman", "german", "frances", "french", "japones", "japanese"
         )
@@ -146,7 +145,7 @@ object FileNameParser {
         cleanTitle = cleanTitle.replace(Regex("[()\\[\\]{}]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
-            
+
         if (cleanTitle.isEmpty()) cleanTitle = nameWithoutExt.trim()
 
         return InternalFileInfo(cleanTitle, year, season, episode, isTv, isAnime, language)

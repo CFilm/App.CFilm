@@ -16,6 +16,8 @@ interface MovieRepository {
     fun getTrends(): Flow<List<Movie>>
     
     suspend fun refreshContent()
+    suspend fun refreshMovieById(movieId: Int): Movie?
+    suspend fun getUpcomingContent(): List<Movie>
     val isServerOnline: Flow<Boolean>
     suspend fun getMovieById(id: Int): Movie?
     suspend fun getDownloadUrl(serverName: String, fileId: String): String?

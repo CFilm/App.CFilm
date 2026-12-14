@@ -27,6 +27,7 @@ import com.cfilm.app.domain.model.Movie
 import com.cfilm.app.ui.components.MovieCardItem
 import com.cfilm.app.ui.components.VerticalMovieGrid
 import com.cfilm.app.ui.components.WatchingCardItem
+import androidx.activity.compose.BackHandler
 import com.cfilm.app.ui.screens.home.HomeSection
 
 @Composable
@@ -40,6 +41,10 @@ fun HomeSectionsContent(
 ) {
     val context = LocalContext.current
     var selectedSection by remember { mutableStateOf<HomeSection?>(null) }
+
+    BackHandler(enabled = selectedSection != null) {
+        selectedSection = null
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (selectedSection != null) {
@@ -152,6 +157,10 @@ fun CategoryTabContent(
     onMovieClick: (Int) -> Unit
 ) {
     var selectedSection by remember { mutableStateOf<HomeSection?>(null) }
+
+    BackHandler(enabled = selectedSection != null) {
+        selectedSection = null
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (selectedSection != null) {

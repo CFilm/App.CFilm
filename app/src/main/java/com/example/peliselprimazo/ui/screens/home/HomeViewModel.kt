@@ -17,9 +17,13 @@ import com.cfilm.app.domain.usecase.GetStreamUrlUseCase
 import com.cfilm.app.domain.usecase.GetUpdateConfigUseCase
 import com.cfilm.app.domain.usecase.SyncContentUseCase
 import com.cfilm.app.ui.utils.DailyNotificationScheduler
+import com.cfilm.app.ui.utils.NotificationHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 @HiltViewModel
@@ -32,7 +36,8 @@ class HomeViewModel @Inject constructor(
     private val adsManager: AdsManager,
     private val getUpdateConfigUseCase: GetUpdateConfigUseCase,
     private val updateManager: UpdateManager,
-    private val analyticsHelper: AnalyticsHelper
+    private val analyticsHelper: AnalyticsHelper,
+    private val notificationHelper: NotificationHelper
 ) : ViewModel() {
 
     private val _isLoading = MutableStateFlow(true)
@@ -95,6 +100,7 @@ class HomeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val isRewardedVideoReady = adsManager.isRewardedVideoReady
+    val isVip = adsManager.isVip
 
     // Update Configuration
     val updateConfig = getUpdateConfigUseCase()
@@ -170,7 +176,36 @@ class HomeViewModel @Inject constructor(
         totalMs / (1000 * 60 * 60)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
 
-    val homeSections = combine(allContent, watchingContent, trendingContent) { list, watching, trends ->
+    val upcomingContent = MutableStateFlow<List<Movie>>(emptyList())
+
+    private fun loadUpcomingContent(forceRefresh: Boolean = false) {
+        viewModelScope.launch {
+            try {
+                val prefs = application.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+                val lastUpdateDate = prefs.getString("upcoming_last_update_date", "")
+                val currentDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
+
+                if (forceRefresh || lastUpdateDate != currentDate || upcomingContent.value.isEmpty()) {
+                    val upcoming = repository.getUpcomingContent()
+                    if (upcoming.isNotEmpty()) {
+                        upcomingContent.value = upcoming
+                        prefs.edit().putString("upcoming_last_update_date", currentDate).apply()
+                        Log.d("CFilmHome", "Fetched ${upcoming.size} upcoming items for date $currentDate")
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("CFilmHome", "Error loading upcoming content: ${e.message}")
+            }
+        }
+    }
+
+    private fun normalizeTitle(text: String): String {
+        return text.lowercase()
+            .replace(Regex("[^a-z0-9]"), "")
+            .trim()
+    }
+
+    val homeSections = combine(allContent, watchingContent, trendingContent, upcomingContent) { list, watching, trends, upcoming ->
         val featured = list.filter { !it.posterUrl.isNullOrBlank() }.shuffled().firstOrNull()
         if (featured != null) {
             try {
@@ -181,7 +216,7 @@ class HomeViewModel @Inject constructor(
                 Log.e("CFilmHome", "Error updating daily recommendation: ${e.message}")
             }
         }
-        HomeSectionBuilder.createSections(list, watching, trends)
+        HomeSectionBuilder.createSections(list, watching, trends, upcoming)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val movieSections = allContent.map { list ->
@@ -201,12 +236,28 @@ class HomeViewModel @Inject constructor(
         prefs.edit().putString("selected_accent_color", hex).apply()
     }
 
+    private val syncMutex = Mutex()
+    @Volatile
+    private var lastSyncCompletedAtMs: Long = 0L
+
     init {
         Log.d("CFilmHome", "HomeViewModel initialized")
         val prefs = application.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
         val savedAccent = prefs.getString("selected_accent_color", null)
         if (savedAccent != null) {
             _selectedAccentColor.value = savedAccent
+        }
+
+        viewModelScope.launch {
+            getUpdateConfigUseCase().collect { config ->
+                if (config.isUpdateAvailable && !config.latestVersionName.isNullOrBlank()) {
+                    val lastNotified = prefs.getString("last_notified_update_version", "")
+                    if (lastNotified != config.latestVersionName) {
+                        prefs.edit().putString("last_notified_update_version", config.latestVersionName).apply()
+                        notificationHelper.showUpdateAvailableNotification(config.latestVersionName!!, config.updateUrl)
+                    }
+                }
+            }
         }
 
         viewModelScope.launch {
@@ -223,9 +274,12 @@ class HomeViewModel @Inject constructor(
                 Log.d("CFilmHome", "AllContent collected: ${list.size} items")
                 if (list.isNotEmpty()) {
                     _isLoading.value = false
+                    _uiState.value = HomeUiState.Success(list.size)
                 }
             }
         }
+
+
 
         // Auto-sync when internet / server connectivity returns
         var isInitial = true
@@ -242,7 +296,18 @@ class HomeViewModel @Inject constructor(
             }
         }
 
+        // Auto-sync periodically while app is open so server title/cover changes reflect live
+        viewModelScope.launch {
+            while (true) {
+                delay(60_000L)
+                if (networkMonitor.isConnected.first()) {
+                    syncIfStale(minIntervalMs = 55_000L, showRefreshingIndicator = false)
+                }
+            }
+        }
+
         refreshData(isFirstLoad = true)
+        loadUpcomingContent()
         syncConfig()
     }
 
@@ -325,40 +390,59 @@ class HomeViewModel @Inject constructor(
         adsManager.launchTestSuite(activity)
     }
 
-    fun refreshData(isFirstLoad: Boolean = false) {
+    fun syncIfStale(minIntervalMs: Long = 20_000L, showRefreshingIndicator: Boolean = false) {
+        if (System.currentTimeMillis() - lastSyncCompletedAtMs >= minIntervalMs) {
+            refreshData(isFirstLoad = false, showRefreshingIndicator = showRefreshingIndicator)
+        }
+    }
+
+    fun refreshData(isFirstLoad: Boolean = false, showRefreshingIndicator: Boolean = true) {
         viewModelScope.launch {
-            Log.d("CFilmHome", "refreshData called: isFirstLoad=$isFirstLoad, cachedItems=${allContent.value.size}")
-            if (isFirstLoad) {
-                if (allContent.value.isNotEmpty()) {
-                    _isLoading.value = false
-                } else {
-                    _isLoading.value = true
-                    _uiState.value = HomeUiState.Loading
-                }
-            } else {
+            if (showRefreshingIndicator) {
                 _isRefreshing.value = true
             }
+            if (!syncMutex.tryLock()) {
+                syncMutex.withLock { }
+                _isRefreshing.value = false
+                return@launch
+            }
             try {
-                syncContentUseCase()
-                Log.d("CFilmHome", "syncContentUseCase completed successfully")
-                _error.value = null
-                _isServerOnline.value = true
-                _uiState.value = HomeUiState.Success(allContent.value.size)
-            } catch (e: Exception) {
-                Log.e("CFilmHome", "refreshData exception (offline/error): ${e.message}", e)
-                val hasLocalMovies = allContent.value.isNotEmpty()
-                if (hasLocalMovies) {
+                Log.d("CFilmHome", "refreshData called: isFirstLoad=$isFirstLoad, cachedItems=${allContent.value.size}")
+                if (isFirstLoad) {
+                    if (allContent.value.isNotEmpty()) {
+                        _isLoading.value = false
+                    } else {
+                        _isLoading.value = true
+                        _uiState.value = HomeUiState.Loading
+                    }
+                }
+                try {
+                    syncContentUseCase()
+                    loadUpcomingContent()
+                    lastSyncCompletedAtMs = System.currentTimeMillis()
+
+                    Log.d("CFilmHome", "syncContentUseCase completed successfully")
                     _error.value = null
                     _isServerOnline.value = true
                     _uiState.value = HomeUiState.Success(allContent.value.size)
-                } else {
-                    _error.value = "Sin servidor disponible - Mostrando contenido guardado"
-                    _isServerOnline.value = false
-                    _uiState.value = HomeUiState.Error("Sin servidor disponible - Mostrando contenido guardado")
+                } catch (e: Exception) {
+                    Log.e("CFilmHome", "refreshData exception (offline/error): ${e.message}", e)
+                    val hasLocalMovies = allContent.value.isNotEmpty()
+                    if (hasLocalMovies) {
+                        _error.value = null
+                        _isServerOnline.value = true
+                        _uiState.value = HomeUiState.Success(allContent.value.size)
+                    } else {
+                        _error.value = "Sin servidor disponible - Mostrando contenido guardado"
+                        _isServerOnline.value = false
+                        _uiState.value = HomeUiState.Error("Sin servidor disponible - Mostrando contenido guardado")
+                    }
+                } finally {
+                    _isLoading.value = false
+                    _isRefreshing.value = false
                 }
             } finally {
-                _isLoading.value = false
-                _isRefreshing.value = false
+                syncMutex.unlock()
             }
         }
     }
@@ -417,10 +501,15 @@ class HomeViewModel @Inject constructor(
     fun isGuestMode(): Boolean = repository.isGuestMode()
 
     fun continueAsGuest(onSuccess: () -> Unit) {
+        continueAsGuest("Invitado", onSuccess)
+    }
+
+    fun continueAsGuest(guestName: String = "Invitado", onSuccess: () -> Unit) {
         viewModelScope.launch {
             _error.value = null
             _isLoadingAuth.value = true
             try {
+                repository.continueAsGuest(guestName)
                 if (repository.loginAnonymously()) {
                     analyticsHelper.logGuestModeEntered()
                     _isLoadingAuth.value = false

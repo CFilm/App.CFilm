@@ -190,7 +190,7 @@ fun MainContent(
                     onDirectPlayClick = { movie ->
                         movie.serverLinks.firstOrNull()?.let { link ->
                             homeViewModel.prefetchStream(link.serverName, link.fileId)
-                            adsManager.showRewardedVideo(activity) {
+                            adsManager.showRewardedVideoForContent(activity, movie.contentType) {
                                 navController.navigateToPlayer(link.serverName, link.fileId, movie.id)
                             }
                         }
@@ -209,7 +209,8 @@ fun MainContent(
                     onBack = { navController.popBackStack() },
                     onPlay = { server, fileId -> 
                         detailViewModel.prefetchStream(server, fileId)
-                        adsManager.showRewardedVideo(activity) {
+                        val currentMovie = (detailViewModel.uiState.value as? com.cfilm.app.ui.screens.detail.DetailUiState.Success)?.movie
+                        adsManager.showRewardedVideoForContent(activity, currentMovie?.contentType) {
                             navController.navigateToPlayer(server, fileId, movieId)
                         }
                     },

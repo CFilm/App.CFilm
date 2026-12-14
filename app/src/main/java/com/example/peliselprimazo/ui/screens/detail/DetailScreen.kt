@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
@@ -106,7 +107,7 @@ fun DetailScreen(
                                     } else if (successState.movie.contentType == ContentType.MOVIE) {
                                         val firstLink = successState.movie.serverLinks.firstOrNull()
                                         if (firstLink != null) {
-                                            viewModel.prepareDownload(successState.movie.title, firstLink, isEpisode = false)
+                                            viewModel.prepareDownload(context as Activity, successState.movie.title, firstLink, isEpisode = false)
                                         }
                                     } else {
                                         showDownloadEpisodeSheet = true
@@ -117,6 +118,12 @@ fun DetailScreen(
                         modifier = Modifier.padding(4.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape)
                     ) {
                         Icon(Icons.Default.FileDownload, contentDescription = "Descargar", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    IconButton(
+                        onClick = { viewModel.refreshMovie() },
+                        modifier = Modifier.padding(4.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Actualizar", tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(
                         onClick = { showSupportDialog = true },
@@ -219,6 +226,7 @@ fun DetailScreen(
                                     onEpisodeSelected = { ep ->
                                         showDownloadEpisodeSheet = false
                                         viewModel.prepareDownload(
+                                            activity = context as Activity,
                                             movieTitle = state.movie.title,
                                             serverLink = ep,
                                             isEpisode = true
@@ -232,14 +240,14 @@ fun DetailScreen(
                     if (showNoServerDialog) {
                         AlertDialog(
                             onDismissRequest = { showNoServerDialog = false },
-                            title = { Text("Sin Servidor Disponible", fontWeight = FontWeight.Bold, color = Color.White) },
-                            text = { Text("Este contenido actualmente no cuenta con un servidor activo. Estará disponible muy pronto cuando re-suban el servidor.", color = Color.LightGray) },
+                            title = { Text("Próximamente en CFilm", fontWeight = FontWeight.Bold, color = Color.White) },
+                            text = { Text("Este contenido se encuentra registrado en Próximamente y estará disponible automáticamente en CFilm cuando sea estrenado y publicado en el servidor.", color = Color.LightGray) },
                             confirmButton = {
                                 Button(
                                     onClick = { showNoServerDialog = false },
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                                 ) {
-                                    Text("Aceptar", color = Color.Black, fontWeight = FontWeight.Bold)
+                                    Text("Entendido", color = Color.Black, fontWeight = FontWeight.Bold)
                                 }
                             },
                             containerColor = Color(0xFF1A1A1A),
@@ -313,8 +321,8 @@ fun DetailScreen(
                             pendingAction = null
                         }
                     },
-                    onGuestLogin = {
-                        viewModel.continueAsGuest {
+                    onGuestLogin = { guestAlias ->
+                        viewModel.continueAsGuest(guestAlias) {
                             showAuthDialog = false
                             pendingAction?.invoke()
                             pendingAction = null
