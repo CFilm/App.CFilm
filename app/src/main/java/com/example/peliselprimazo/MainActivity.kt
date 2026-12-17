@@ -78,7 +78,7 @@ class MainActivity : FragmentActivity() {
 
         try {
             DailyNotificationScheduler.scheduleDailyNotifications(this)
-            notificationHelper.startUserSupportListener()
+            notificationHelper.startUserSupportListener(this)
             com.cfilm.app.ui.utils.AdminNotificationHelper.startAdminRealtimeListener(this)
         } catch (e: Exception) {
             Log.e("CFilmMain", "Error starting listeners: ${e.message}")

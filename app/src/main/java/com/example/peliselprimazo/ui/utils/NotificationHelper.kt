@@ -183,10 +183,9 @@ class NotificationHelper @Inject constructor(
     private var userSupportListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var isFirstUserListen = true
 
-    fun startUserSupportListener() {
-        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-        val currentUser = auth.currentUser ?: return
-        val uid = currentUser.uid
+    fun startUserSupportListener(targetContext: Context? = null) {
+        val ctx = targetContext ?: context
+        val uid = SupportUserUtils.getSupportUserId(ctx)
 
         if (userSupportListener != null) return
 

@@ -87,30 +87,9 @@ fun SupportDialog(
 
     LaunchedEffect(Unit) {
         try {
-            if (auth.currentUser != null) {
-                uid = auth.currentUser?.uid
-            } else {
-                try {
-                    auth.signInAnonymously().await()
-                    uid = auth.currentUser?.uid
-                } catch (e: Exception) {
-                    val prefs = context.getSharedPreferences("cfilm_support_prefs", Context.MODE_PRIVATE)
-                    var localId = prefs.getString("local_guest_uid", null)
-                    if (localId == null) {
-                        localId = "guest_" + UUID.randomUUID().toString()
-                        prefs.edit().putString("local_guest_uid", localId).apply()
-                    }
-                    uid = localId
-                }
-            }
+            uid = com.cfilm.app.ui.utils.SupportUserUtils.getSupportUserId(context)
         } catch (e: Exception) {
-            val prefs = context.getSharedPreferences("cfilm_support_prefs", Context.MODE_PRIVATE)
-            var localId = prefs.getString("local_guest_uid", null)
-            if (localId == null) {
-                localId = "guest_" + UUID.randomUUID().toString()
-                prefs.edit().putString("local_guest_uid", localId).apply()
-            }
-            uid = localId
+            authError = e.message
         }
     }
 
@@ -877,12 +856,13 @@ fun SupportIconWithBadge(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.primary
 ) {
+    val context = LocalContext.current
     val auth = remember { FirebaseAuth.getInstance() }
     val firestore = remember { FirebaseFirestore.getInstance() }
     var unreadCount by remember { mutableStateOf(0) }
     val email = auth.currentUser?.email
     val isAdmin = AdminNotificationHelper.isUserAdmin(email)
-    val uid = auth.currentUser?.uid
+    val uid = remember(context) { com.cfilm.app.ui.utils.SupportUserUtils.getSupportUserId(context) }
 
     DisposableEffect(uid, isAdmin) {
         if (isAdmin) {
@@ -900,7 +880,7 @@ fun SupportIconWithBadge(
                     }
                 }
             onDispose { registration.remove() }
-        } else if (uid != null) {
+        } else {
             val registration = firestore.collection("support_tickets")
                 .document(uid)
                 .collection("messages")
@@ -912,8 +892,6 @@ fun SupportIconWithBadge(
                     }
                 }
             onDispose { registration.remove() }
-        } else {
-            onDispose { }
         }
     }
 
