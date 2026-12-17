@@ -1,37 +1,45 @@
 @echo off
-title Renovacion Automatica Streamtape - CFilm
-chcp 65001 > nul
-
-echo ========================================================
+title CFilm - Renovacion Automatica de Streamtape
+color 0B
+echo ==================================================
 echo   Iniciando Renovacion Automatica de Inactive Videos
-echo ========================================================
+echo ==================================================
 echo.
 
-set "PROJECT_DIR=C:\Users\Admin\AndroidStudioProjects\CFilm1"
-set "PYTHON_CMD=python"
+set "INACTIVOS_PATH=%~dp0inactivos.txt"
+if exist "%INACTIVOS_PATH%" (
+    echo [*] Detectado archivo inactivos.txt en: %INACTIVOS_PATH%
+    echo [*] Procesando enlaces guardados...
+    echo.
 
-if exist "C:\Users\Admin\Inkscape\bin\python.exe" (
-    set "PYTHON_CMD=C:\Users\Admin\Inkscape\bin\python.exe"
-)
+    where py >nul 2>&1
+    if %errorlevel% == 0 (
+        py scripts/streamtape_remote_upload.py --file inactivos.txt
+        goto END
+    )
 
-set "INACTIVOS_FILE="
-if exist "%~dp0inactivos.txt" (
-    set "INACTIVOS_FILE=%~dp0inactivos.txt"
-) else if exist "%USERPROFILE%\Desktop\inactivos.txt" (
-    set "INACTIVOS_FILE=%USERPROFILE%\Desktop\inactivos.txt"
-) else if exist "%PROJECT_DIR%\inactivos.txt" (
-    set "INACTIVOS_FILE=%PROJECT_DIR%\inactivos.txt"
-)
+    where python >nul 2>&1
+    if %errorlevel% == 0 (
+        python scripts/streamtape_remote_upload.py --file inactivos.txt
+        goto END
+    )
 
-if defined INACTIVOS_FILE (
-    echo [*] Detectado archivo inactivos.txt en: %INACTIVOS_FILE%
-    "%PYTHON_CMD%" "%PROJECT_DIR%\scripts\streamtape_remote_upload.py" --file "%INACTIVOS_FILE%" %*
+    where python3 >nul 2>&1
+    if %errorlevel% == 0 (
+        python3 scripts/streamtape_remote_upload.py --file inactivos.txt
+        goto END
+    )
+
+    echo.
+    echo [ERROR] Python no esta instalado o no se encuentra en el PATH del sistema.
+    echo Por favor instala Python desde https://www.python.org/ y asegurate de marcar "Add python.exe to PATH".
 ) else (
-    "%PYTHON_CMD%" "%PROJECT_DIR%\scripts\streamtape_remote_upload.py" --fetch-inactive %*
+    echo [!] No se encontro el archivo inactivos.txt en la raiz del proyecto.
 )
 
+:END
 echo.
-echo ========================================================
+echo ==================================================
 echo   Proceso finalizado.
-echo ========================================================
+echo ==================================================
 pause

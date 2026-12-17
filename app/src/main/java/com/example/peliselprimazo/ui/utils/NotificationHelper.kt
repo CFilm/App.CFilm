@@ -131,4 +131,94 @@ class NotificationHelper @Inject constructor(
 
         notificationManager.notify(9999, builder.build())
     }
+
+    fun showChatMessageNotification(senderName: String, messageText: String, isFromAdmin: Boolean) {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            putExtra("OPEN_SUPPORT", true)
+        }
+        
+        val pendingIntent = PendingIntent.getActivity(
+            context, 2002, intent, 
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val channelId = "support_messages"
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val channel = android.app.NotificationChannel(
+                channelId,
+                "Mensajes de Soporte y Chat",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Notificaciones de respuestas de soporte y mensajes de usuarios"
+                enableVibration(true)
+            }
+            notificationManager.createNotificationChannel(channel)
+        }
+
+        val appLogo = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+        val title = if (isFromAdmin) "💬 Respuesta de Soporte CFilm" else "💬 Mensaje de $senderName"
+        val bodyText = if (isFromAdmin) "$senderName: $messageText" else messageText
+
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF1D91C1.toInt())
+            .setLargeIcon(appLogo)
+            .setContentTitle(title)
+            .setContentText(bodyText)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+
+        builder.setStyle(
+            NotificationCompat.BigTextStyle()
+                .setBigContentTitle(title)
+                .bigText(bodyText)
+        )
+
+        notificationManager.notify((System.currentTimeMillis() % 100000).toInt(), builder.build())
+    }
+
+    private var userSupportListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var isFirstUserListen = true
+
+    fun startUserSupportListener() {
+        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
+        val currentUser = auth.currentUser ?: return
+        val uid = currentUser.uid
+
+        if (userSupportListener != null) return
+
+        isFirstUserListen = true
+        userSupportListener = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+            .collection("support_tickets")
+            .document(uid)
+            .collection("messages")
+            .addSnapshotListener { snapshots, error ->
+                if (error != null || snapshots == null) return@addSnapshotListener
+
+                if (isFirstUserListen) {
+                    isFirstUserListen = false
+                    return@addSnapshotListener
+                }
+
+                for (dc in snapshots.documentChanges) {
+                    if (dc.type == com.google.firebase.firestore.DocumentChange.Type.ADDED) {
+                        val doc = dc.document
+                        val isAdmin = doc.getBoolean("isAdmin") ?: false
+                        if (isAdmin) {
+                            val senderName = doc.getString("senderName") ?: "Soporte CFilm"
+                            val text = doc.getString("text") ?: doc.getString("message") ?: "Nuevo mensaje de soporte"
+                            showChatMessageNotification(senderName, text, isFromAdmin = true)
+                        }
+                    }
+                }
+            }
+    }
+
+    fun stopUserSupportListener() {
+        userSupportListener?.remove()
+        userSupportListener = null
+    }
 }

@@ -8,21 +8,24 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,6 +44,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 data class SupportTicket(
@@ -55,7 +61,9 @@ data class SupportTicket(
     val status: String = "open",
     val createdAt: Long = 0L,
     val expiresAt: Long = 0L,
-    val sessionId: Long = 0L
+    val sessionId: Long = 0L,
+    val reportedContentTitle: String = "",
+    val reportedServerName: String = ""
 )
 
 data class SupportMessage(
@@ -64,7 +72,8 @@ data class SupportMessage(
     val senderName: String = "",
     val text: String = "",
     val timestamp: Long = 0L,
-    val isAdmin: Boolean = false
+    val isAdmin: Boolean = false,
+    val read: Boolean = false
 )
 
 @Composable
@@ -115,8 +124,9 @@ fun SupportDialog(
                 .fillMaxHeight(0.88f)
                 .padding(vertical = 12.dp),
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xFF141414),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            color = Color(0xFF141416),
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+            shadowElevation = 16.dp
         ) {
             Column(modifier = Modifier.padding(16.dp).fillMaxSize()) {
                 Row(
@@ -125,32 +135,44 @@ fun SupportDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.SupportAgent,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SupportAgent,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "Chat de Soporte",
+                                text = "Chat de Soporte CFilm",
                                 color = Color.White,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Black
                             )
                             Text(
-                                text = "Te responderemos pronto",
+                                text = "Atención y soporte en tiempo real",
                                 color = Color.Gray,
-                                fontSize = 12.sp
+                                fontSize = 11.sp
                             )
                         }
                     }
-                    IconButton(onClick = onDismiss) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(32.dp).background(Color.White.copy(alpha = 0.1f), CircleShape)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Cerrar",
-                            tint = Color.White
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -196,10 +218,11 @@ private fun AdminInboxView() {
                             status = doc.getString("status") ?: "open",
                             createdAt = doc.getLong("createdAt") ?: 0L,
                             expiresAt = doc.getLong("expiresAt") ?: 0L,
-                            sessionId = doc.getLong("sessionId") ?: 0L
+                            sessionId = doc.getLong("sessionId") ?: 0L,
+                            reportedContentTitle = doc.getString("reportedContentTitle") ?: doc.getString("contentTitle") ?: doc.getString("movieTitle") ?: "",
+                            reportedServerName = doc.getString("reportedServerName") ?: doc.getString("serverName") ?: ""
                         )
                     }.filter { ticket ->
-                        // Desaparece de la bandeja si el admin cerró el chat o si pasaron 24 horas (expiró)
                         ticket.status != "closed" && (ticket.expiresAt == 0L || ticket.expiresAt > now)
                     }.sortedByDescending { it.updatedAt }
                 }
@@ -247,41 +270,75 @@ private fun AdminInboxView() {
     } else {
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(tickets) { ticket ->
-                Column(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { selected = ticket }
-                        .padding(vertical = 10.dp)
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { selected = ticket },
+                    color = Color(0xFF1E1E22),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
                 ) {
-                    Text(
-                        text = ticket.userName.ifBlank { if (ticket.isGuest) "Invitado" else "Usuario" },
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = listOf(
-                            ticket.userEmail.ifBlank { "Sin correo" },
-                            ticket.authProvider.ifBlank { if (ticket.isGuest) "anonymous" else "email" },
-                            "ID: ${ticket.userId.take(8)}"
-                        ).joinToString(" · "),
-                        color = Color.Gray,
-                        fontSize = 11.sp
-                    )
-                    Text(
-                        text = when {
-                            ticket.status == "closed" -> "Cerrado por admin"
-                            ticket.expiresAt in 1..System.currentTimeMillis() -> "Vencido (24 h)"
-                            ticket.expiresAt > 0L -> "Abierto · vence en ${((ticket.expiresAt - System.currentTimeMillis()) / 3600000L).coerceAtLeast(0L)} h"
-                            else -> "Abierto"
-                        },
-                        color = Color(0xFF1D91C1),
-                        fontSize = 11.sp
-                    )
-                    if (ticket.lastMessage.isNotBlank()) {
-                        Text(ticket.lastMessage, color = Color.LightGray, fontSize = 13.sp, maxLines = 2)
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = ticket.userName.ifBlank { if (ticket.isGuest) "Invitado" else "Usuario" },
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = when {
+                                    ticket.status == "closed" -> "Cerrado"
+                                    ticket.expiresAt in 1..System.currentTimeMillis() -> "Vencido"
+                                    else -> "Abierto"
+                                },
+                                color = if (ticket.status == "closed") Color.Gray else MaterialTheme.colorScheme.primary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Text(
+                            text = listOf(
+                                ticket.userEmail.ifBlank { "Sin correo" },
+                                "ID: ${ticket.userId.take(8)}"
+                            ).joinToString(" · "),
+                            color = Color.Gray,
+                            fontSize = 11.sp
+                        )
+
+                        if (ticket.reportedContentTitle.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "🎬 ${ticket.reportedContentTitle} ${if (ticket.reportedServerName.isNotBlank()) "(${ticket.reportedServerName})" else ""}",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        if (ticket.lastMessage.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = ticket.lastMessage,
+                                color = Color.LightGray,
+                                fontSize = 12.sp,
+                                maxLines = 2
+                            )
+                        }
                     }
                 }
-                HorizontalDivider(color = Color(0xFF2A2A2A))
             }
         }
     }
@@ -300,19 +357,39 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
     var error by remember { mutableStateOf<String?>(null) }
     var ticketStatus by remember(ticketId) { mutableStateOf("open") }
     var ticketExpiresAt by remember(ticketId) { mutableStateOf(0L) }
-    val chatClosed = ticketStatus == "closed" ||
-        (ticketExpiresAt in 1..System.currentTimeMillis())
+    var reportedContentTitle by remember(ticketId) { mutableStateOf("") }
+    var reportedServerName by remember(ticketId) { mutableStateOf("") }
+
+    val chatClosed = ticketStatus == "closed" || (ticketExpiresAt in 1..System.currentTimeMillis())
 
     val listState = rememberLazyListState()
 
-    // Auto-scroll al último mensaje
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.size - 1)
         }
     }
 
-    // Estado para mensajes rápidos del usuario
+    // Marcar mensajes como leídos al abrir el chat (para usuarios)
+    LaunchedEffect(ticketId, messages) {
+        if (!isAdminView && messages.isNotEmpty()) {
+            scope.launch {
+                try {
+                    val batch = firestore.batch()
+                    var hasUnread = false
+                    messages.filter { it.isAdmin && !it.read }.forEach { msg ->
+                        val msgRef = firestore.collection("support_tickets").document(ticketId).collection("messages").document(msg.id)
+                        batch.update(msgRef, "read", true)
+                        hasUnread = true
+                    }
+                    if (hasUnread) {
+                        batch.commit().await()
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
     var userQuickOptions by remember {
         mutableStateOf(
             listOf(
@@ -334,6 +411,8 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                 if (snapshot != null && snapshot.exists()) {
                     ticketStatus = snapshot.getString("status") ?: "open"
                     ticketExpiresAt = snapshot.getLong("expiresAt") ?: 0L
+                    reportedContentTitle = snapshot.getString("reportedContentTitle") ?: snapshot.getString("contentTitle") ?: snapshot.getString("movieTitle") ?: ""
+                    reportedServerName = snapshot.getString("reportedServerName") ?: snapshot.getString("serverName") ?: ""
                 }
             }
         onDispose { registration.remove() }
@@ -356,7 +435,8 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                             senderName = doc.getString("senderName") ?: "",
                             text = doc.getString("text") ?: doc.getString("message") ?: "",
                             timestamp = doc.getLong("timestamp") ?: 0L,
-                            isAdmin = doc.getBoolean("isAdmin") ?: false
+                            isAdmin = doc.getBoolean("isAdmin") ?: false,
+                            read = doc.getBoolean("read") ?: false
                         )
                     }.sortedBy { it.timestamp }
                 }
@@ -445,6 +525,7 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                             mapOf("lastMessage" to text, "updatedAt" to now),
                             SetOptions.merge()
                         ).await()
+                        AdminNotificationHelper.sendUserPush(ticketId, text)
                     }
                     if (textToSend == input) {
                         input = ""
@@ -459,12 +540,55 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Banner informativo de 24 horas
+        if (reportedContentTitle.isNotBlank()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.OndemandVideo,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "🎬 CONTENIDO REPORTADO / CONSULTADO",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.5.sp
+                        )
+                        Text(
+                            text = reportedContentTitle,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (reportedServerName.isNotBlank()) {
+                            Text(
+                                text = "Servidor: $reportedServerName",
+                                color = Color.LightGray,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Surface(
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            color = Color(0xFF1E1E1E),
+            color = Color(0xFF1E1E22),
             shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, Color(0xFFFFB74D).copy(alpha = 0.4f))
+            border = BorderStroke(1.dp, Color(0xFFFFB74D).copy(alpha = 0.3f))
         ) {
             Row(
                 modifier = Modifier.padding(10.dp),
@@ -475,10 +599,10 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                     imageVector = Icons.Default.Warning,
                     contentDescription = null,
                     tint = Color(0xFFFFB74D),
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "Las conversaciones de soporte se conservan durante 24 horas para respuesta de administradores y luego se borran automáticamente.",
+                    text = "Las conversaciones se conservan durante 24 h para respuesta de administradores y luego se borran automáticamente.",
                     color = Color(0xFFFFB74D),
                     fontSize = 11.sp,
                     lineHeight = 15.sp
@@ -501,7 +625,6 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
             }
         }
 
-        // Mensajes rápidos: Lista vertical
         if (isAdminView) {
             val adminOptions = listOf(
                 "💳 CLABE Nubank (Copiar cuenta)",
@@ -528,7 +651,7 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                                 sendMessage(textToSend)
                             },
                         color = Color(0xFF222222),
-                        border = BorderStroke(1.dp, Color(0xFFE50914).copy(alpha = 0.6f))
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
                     ) {
                         Text(
                             text = option,
@@ -557,8 +680,8 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                                     sendMessage(option)
                                     userQuickOptions = emptyList()
                                 },
-                            color = Color(0xFF222222),
-                            border = BorderStroke(1.dp, Color(0xFFE50914).copy(alpha = 0.6f))
+                            color = Color(0xFF222226),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
                         ) {
                             Text(
                                 text = option,
@@ -611,13 +734,12 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
             }
         }
 
-        // Lista de mensajes con Auto-Scroll y peso flexible (weight(1f))
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(Color(0xFF0F0F0F), RoundedCornerShape(16.dp))
-                .padding(8.dp)
+                .background(Color(0xFF0F0F12), RoundedCornerShape(20.dp))
+                .padding(10.dp)
         ) {
             if (messages.isEmpty()) {
                 Column(
@@ -628,11 +750,11 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                     Icon(
                         imageVector = Icons.Default.SupportAgent,
                         contentDescription = null,
-                        tint = Color(0xFFE50914),
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(48.dp)
                     )
                     Text(
-                        text = if (isAdminView) "Selecciona un ticket arriba para ver la conversación." else "¡Hola! Escribe un mensaje o selecciona una de las opciones rápidas de arriba para comenzar tu reporte con Soporte CFilm.",
+                        text = if (isAdminView) "Selecciona un ticket arriba para ver la conversación." else "¡Hola! Escribe un mensaje o selecciona una opción rápida para comenzar tu reporte con Soporte CFilm.",
                         color = Color.Gray,
                         fontSize = 12.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -645,6 +767,12 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                 ) {
                     items(messages) { message ->
                         val mine = message.isAdmin == isAdminView
+                        val timeFormatted = remember(message.timestamp) {
+                            if (message.timestamp > 0) {
+                                SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(message.timestamp))
+                            } else ""
+                        }
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -657,33 +785,33 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                                 },
                             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.82f)
-                                    .background(
-                                        if (mine) Color(0xFFE50914) else Color(0xFF262626),
-                                        RoundedCornerShape(16.dp)
-                                    )
-                                    .padding(10.dp)
+                            Surface(
+                                shape = RoundedCornerShape(
+                                    topStart = 16.dp,
+                                    topEnd = 16.dp,
+                                    bottomStart = if (mine) 16.dp else 4.dp,
+                                    bottomEnd = if (mine) 4.dp else 16.dp
+                                ),
+                                color = if (mine) MaterialTheme.colorScheme.primary else Color(0xFF26262E),
+                                border = if (mine) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+                                modifier = Modifier.widthIn(max = 280.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
                                     Text(
                                         text = message.text,
-                                        color = Color.White,
-                                        fontSize = 14.sp,
-                                        modifier = Modifier.weight(1f)
+                                        color = if (mine) Color.Black else Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Icon(
-                                        imageVector = Icons.Default.ContentCopy,
-                                        contentDescription = "Copiar",
-                                        tint = Color.White.copy(alpha = 0.6f),
-                                        modifier = Modifier.size(14.dp)
-                                    )
+                                    if (timeFormatted.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = timeFormatted,
+                                            color = if (mine) Color.Black.copy(alpha = 0.6f) else Color.Gray,
+                                            fontSize = 9.sp,
+                                            modifier = Modifier.align(Alignment.End)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -693,47 +821,129 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
         }
 
         if (error != null) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(error!!, color = Color(0xFFFF5252), fontSize = 12.sp)
+            Text(error!!, color = Color(0xFFFF5252), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Fila de entrada de texto e icono de envío
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("Escribe tu respuesta...", color = Color.Gray) },
+                placeholder = { Text("Escribe un mensaje...", color = Color.Gray, fontSize = 13.sp) },
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
+                    focusedContainerColor = Color(0xFF1E1E22),
+                    unfocusedContainerColor = Color(0xFF18181C),
                     focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = Color(0xFFE50914),
-                    unfocusedBorderColor = Color(0xFF333333)
+                    unfocusedTextColor = Color.White
                 ),
-                singleLine = true
+                maxLines = 3,
+                enabled = !(isAdminView && chatClosed)
             )
+
             Spacer(modifier = Modifier.width(8.dp))
+
+            IconButton(
+                onClick = { sendMessage(input) },
+                enabled = input.isNotBlank() && !sending && !(isAdminView && chatClosed),
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(
+                        if (input.isNotBlank() && !sending) MaterialTheme.colorScheme.primary else Color(0xFF2A2A2E),
+                        CircleShape
+                    )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Send,
+                    contentDescription = "Enviar",
+                    tint = if (input.isNotBlank() && !sending) Color.Black else Color.Gray,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SupportIconWithBadge(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.primary
+) {
+    val auth = remember { FirebaseAuth.getInstance() }
+    val firestore = remember { FirebaseFirestore.getInstance() }
+    var unreadCount by remember { mutableStateOf(0) }
+    val email = auth.currentUser?.email
+    val isAdmin = AdminNotificationHelper.isUserAdmin(email)
+    val uid = auth.currentUser?.uid
+
+    DisposableEffect(uid, isAdmin) {
+        if (isAdmin) {
+            val registration = firestore.collection("support_tickets")
+                .addSnapshotListener { snapshots, _ ->
+                    if (snapshots != null) {
+                        var count = 0
+                        for (doc in snapshots.documents) {
+                            val status = doc.getString("status") ?: "open"
+                            if (status != "closed") {
+                                count++
+                            }
+                        }
+                        unreadCount = count
+                    }
+                }
+            onDispose { registration.remove() }
+        } else if (uid != null) {
+            val registration = firestore.collection("support_tickets")
+                .document(uid)
+                .collection("messages")
+                .whereEqualTo("isAdmin", true)
+                .whereEqualTo("read", false)
+                .addSnapshotListener { snapshots, _ ->
+                    if (snapshots != null) {
+                        unreadCount = snapshots.size()
+                    }
+                }
+            onDispose { registration.remove() }
+        } else {
+            onDispose { }
+        }
+    }
+
+    Box(modifier = modifier) {
+        IconButton(onClick = onClick) {
+            Icon(
+                imageVector = Icons.Default.SupportAgent,
+                contentDescription = "Soporte",
+                tint = tint,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+        if (unreadCount > 0) {
             Surface(
                 modifier = Modifier
-                    .size(50.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = input.isNotBlank() && !sending && !(isAdminView && chatClosed)) {
-                        sendMessage(input)
-                    },
-                color = if (input.isNotBlank() && !sending) Color(0xFFE50914) else Color(0xFF333333)
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-2).dp, y = 2.dp),
+                shape = CircleShape,
+                color = Color(0xFFE50914),
+                border = BorderStroke(1.dp, Color.Black)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Send,
-                        contentDescription = "Enviar",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                Box(
+                    modifier = Modifier.defaultMinSize(minWidth = 18.dp, minHeight = 18.dp).padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }

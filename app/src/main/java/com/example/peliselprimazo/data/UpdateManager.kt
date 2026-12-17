@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.FileProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -17,7 +18,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -50,8 +54,10 @@ class UpdateManager @Inject constructor(
         try {
             val request = DownloadManager.Request(Uri.parse(url))
                 .setTitle("Actualización CFilm")
-                .setDescription("Descargando nueva versión...")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                .setDescription("Descargando e instalando nueva versión...")
+                .addRequestHeader("User-Agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+                .addRequestHeader("Accept", "*/*")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(true)
@@ -61,13 +67,13 @@ class UpdateManager @Inject constructor(
             _downloadProgress.value = 0f
             _error.value = null
 
-            trackProgress(file)
+            trackProgress(file, url)
 
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
                     val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1)
                     if (id == downloadId) {
-                        checkDownloadStatus(file)
+                        checkDownloadStatus(file, url)
                         try {
                             context.unregisterReceiver(this)
                         } catch (_: Exception) {}
@@ -82,12 +88,12 @@ class UpdateManager @Inject constructor(
                 context.registerReceiver(receiver, filter)
             }
         } catch (e: Exception) {
-            _error.value = "Error al iniciar la descarga: ${e.message}"
-            _isDownloading.value = false
+            Log.e("UpdateManager", "DownloadManager failed, using direct fallback: ${e.message}")
+            downloadDirectlyWithFallback(url, file)
         }
     }
 
-    private fun checkDownloadStatus(file: File) {
+    private fun checkDownloadStatus(file: File, originalUrl: String) {
         val query = DownloadManager.Query().setFilterById(downloadId)
         val cursor = downloadManager.query(query)
         if (cursor != null && cursor.moveToFirst()) {
@@ -100,11 +106,9 @@ class UpdateManager @Inject constructor(
                 installApk(file)
                 return
             } else if (status == DownloadManager.STATUS_FAILED) {
-                val reasonIndex = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
-                val reason = if (reasonIndex != -1) cursor.getInt(reasonIndex) else -1
-                _error.value = "Descarga fallida (Código: $reason)"
-                _isDownloading.value = false
                 cursor.close()
+                Log.w("UpdateManager", "DownloadManager failed status, using direct fallback...")
+                downloadDirectlyWithFallback(originalUrl, file)
                 return
             }
         }
@@ -113,12 +117,16 @@ class UpdateManager @Inject constructor(
             _downloadProgress.value = 1f
             _isDownloading.value = false
             installApk(file)
+        } else {
+            downloadDirectlyWithFallback(originalUrl, file)
         }
     }
 
-    private fun trackProgress(file: File) {
+    private fun trackProgress(file: File, originalUrl: String) {
         CoroutineScope(Dispatchers.IO).launch {
-            while (_isDownloading.value) {
+            var attempts = 0
+            while (_isDownloading.value && attempts < 100) {
+                attempts++
                 val query = DownloadManager.Query().setFilterById(downloadId)
                 val cursor = downloadManager.query(query)
                 if (cursor != null && cursor.moveToFirst()) {
@@ -129,14 +137,11 @@ class UpdateManager @Inject constructor(
                         _downloadProgress.value = 1f
                         _isDownloading.value = false
                         cursor.close()
-                        installApk(file)
+                        withContext(Dispatchers.Main) { installApk(file) }
                         break
                     } else if (status == DownloadManager.STATUS_FAILED) {
-                        val reasonIndex = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
-                        val reason = if (reasonIndex != -1) cursor.getInt(reasonIndex) else -1
-                        _error.value = "Descarga fallida (Código: $reason)"
-                        _isDownloading.value = false
                         cursor.close()
+                        downloadDirectlyWithFallback(originalUrl, file)
                         break
                     }
 
@@ -150,18 +155,87 @@ class UpdateManager @Inject constructor(
                         if (bytesTotal > 0) {
                             val progress = (bytesDownloaded.toFloat() / bytesTotal.toFloat()).coerceIn(0f, 1f)
                             _downloadProgress.value = progress
-                            if (bytesDownloaded >= bytesTotal) {
-                                _downloadProgress.value = 1f
-                                _isDownloading.value = false
-                                cursor.close()
-                                installApk(file)
-                                break
-                            }
                         }
                     }
                 }
                 cursor?.close()
-                delay(300)
+                delay(400)
+            }
+        }
+    }
+
+    private fun downloadDirectlyWithFallback(url: String, file: File) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                var currentUrl = url
+                var connection: HttpURLConnection
+                var redirects = 0
+
+                while (true) {
+                    val u = URL(currentUrl)
+                    connection = u.openConnection() as HttpURLConnection
+                    connection.instanceFollowRedirects = true
+                    connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+                    connection.setRequestProperty("Accept", "*/*")
+                    connection.connectTimeout = 15000
+                    connection.readTimeout = 15000
+
+                    val status = connection.responseCode
+                    if (status == HttpURLConnection.HTTP_MOVED_TEMP ||
+                        status == HttpURLConnection.HTTP_MOVED_PERM ||
+                        status == 307 || status == 308) {
+                        val newUrl = connection.getHeaderField("Location")
+                        if (!newUrl.isNullOrBlank() && redirects < 5) {
+                            currentUrl = newUrl
+                            redirects++
+                            continue
+                        }
+                    }
+                    break
+                }
+
+                val totalLength = connection.contentLength
+                val input = connection.inputStream
+                val output = file.outputStream()
+
+                val data = ByteArray(4096)
+                var total: Long = 0
+                var count: Int
+
+                _isDownloading.value = true
+
+                while (input.read(data).also { count = it } != -1) {
+                    total += count.toLong()
+                    if (totalLength > 0) {
+                        _downloadProgress.value = (total.toFloat() / totalLength.toFloat()).coerceIn(0f, 1f)
+                    }
+                    output.write(data, 0, count)
+                }
+
+                output.flush()
+                output.close()
+                input.close()
+
+                _downloadProgress.value = 1f
+                _isDownloading.value = false
+                _error.value = null
+
+                withContext(Dispatchers.Main) {
+                    installApk(file)
+                }
+            } catch (e: Exception) {
+                Log.e("UpdateManager", "Fallback direct download error: ${e.message}", e)
+                _isDownloading.value = false
+                withContext(Dispatchers.Main) {
+                    try {
+                        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                        }
+                        context.startActivity(browserIntent)
+                    } catch (_: Exception) {
+                        _error.value = "Error al descargar la actualización: ${e.message}"
+                    }
+                }
             }
         }
     }
@@ -212,7 +286,7 @@ class UpdateManager @Inject constructor(
             }
             context.startActivity(intent)
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("UpdateManager", "Error executing install intent: ${e.message}", e)
         }
     }
 }

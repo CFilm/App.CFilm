@@ -13,6 +13,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Query
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,6 +54,29 @@ object AdminNotificationHelper {
         }
     }
 
+    fun sendUserPush(ticketId: String, messageText: String) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val topic = "cfilm_user_$ticketId"
+                val url = URL("https://ntfy.sh/$topic")
+                val conn = url.openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.setRequestProperty("Title", "💬 Respuesta de Soporte CFilm")
+                conn.setRequestProperty("Priority", "high")
+                conn.setRequestProperty("Tags", "speech_balloon,bell")
+
+                val bytes = messageText.toByteArray(Charsets.UTF_8)
+                conn.outputStream.write(bytes)
+                conn.outputStream.flush()
+                conn.inputStream.close()
+                Log.d(TAG, "Notificación push enviada al usuario vía ntfy")
+            } catch (e: Exception) {
+                Log.e(TAG, "Error enviando notificación push al usuario: ${e.message}")
+            }
+        }
+    }
+
     fun startAdminRealtimeListener(context: Context) {
         val auth = FirebaseAuth.getInstance()
         val email = auth.currentUser?.email?.trim()?.lowercase() ?: ""
@@ -74,14 +98,32 @@ object AdminNotificationHelper {
                 for (dc in snapshots.documentChanges) {
                     if (dc.type == DocumentChange.Type.ADDED || dc.type == DocumentChange.Type.MODIFIED) {
                         val doc = dc.document
-                        val userName = doc.getString("userName") ?: "Usuario"
-                        val lastMessage = doc.getString("lastMessage") ?: "Nuevo reporte o mensaje recibido"
+                        val ticketId = doc.id
                         
-                        showLocalAdminNotification(
-                            context = context,
-                            title = "🚨 Nuevo Reporte: $userName",
-                            message = lastMessage
-                        )
+                        // Verificar que el último mensaje haya sido enviado por el USUARIO (isAdmin == false)
+                        // para evitar que al admin le llegue una notificación de su propia respuesta.
+                        FirebaseFirestore.getInstance()
+                            .collection("support_tickets")
+                            .document(ticketId)
+                            .collection("messages")
+                            .orderBy("timestamp", Query.Direction.DESCENDING)
+                            .limit(1)
+                            .get()
+                            .addOnSuccessListener { msgSnapshots ->
+                                val latestMsg = msgSnapshots.documents.firstOrNull()
+                                val isAdminMsg = latestMsg?.getBoolean("isAdmin") ?: false
+
+                                if (!isAdminMsg) {
+                                    val userName = doc.getString("userName") ?: "Usuario"
+                                    val lastMessage = doc.getString("lastMessage") ?: "Nuevo mensaje recibido"
+
+                                    showLocalAdminNotification(
+                                        context = context,
+                                        title = "🚨 Mensaje de: $userName",
+                                        message = lastMessage
+                                    )
+                                }
+                            }
                     }
                 }
             }

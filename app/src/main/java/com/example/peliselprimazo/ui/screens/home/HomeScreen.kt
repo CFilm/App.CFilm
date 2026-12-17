@@ -1,6 +1,7 @@
 package com.cfilm.app.ui.screens.home
 
 import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -222,23 +223,27 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .padding(16.dp)
                     .zIndex(20f)
-                    .background(Color.Red.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
+                    .background(Color(0xFFD32F2F).copy(alpha = 0.95f), RoundedCornerShape(12.dp))
                     .padding(16.dp)
                     .align(Alignment.TopCenter),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Error de red o carga: ${(uiState as HomeUiState.Error).message}",
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.WifiOff, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        Text(
+                            text = (uiState as HomeUiState.Error).message,
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     Button(
                         onClick = { viewModel.refreshData(isFirstLoad = true) },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Black)
                     ) {
-                        Text("Inténtalo de nuevo", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Reintentar conexión", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -514,7 +519,7 @@ fun HomeScreen(
             val changelogBullets = listOf(
                 "🚀 Transmisión a TV (Chromecast) 100% optimizada con metadatos y carátulas.",
                 "⏳ Nueva sección diaria de 'Próximamente' con actualización automática.",
-                "🔔 Notificaciones push para nuevas versiones y estrenos.",
+                "💬 Notificaciones de mensajes de soporte y chat en tiempo real.",
                 "⚡ Optimización general de velocidad y estabilidad."
             )
 
@@ -551,6 +556,42 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
                             )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "💡 O si lo prefieres, puedes descargar la actualización directamente desde nuestra web oficial:",
+                            fontSize = 12.sp,
+                            color = Color.Gray,
+                            lineHeight = 16.sp
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    val webUrl = "https://cfilm.github.io/App.CFilm/"
+                                    val intent = Intent(android.content.Intent.ACTION_VIEW, Uri.parse(webUrl)).apply {
+                                        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                    }
+                                    context.startActivity(intent)
+                                } catch (_: Exception) {}
+                                showUpdateDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Language,
+                                contentDescription = "Web",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Descargar desde la Web", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                     }
                 },

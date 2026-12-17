@@ -331,24 +331,40 @@ fun AuthDialog(
 
                 Spacer(Modifier.height(16.dp))
 
-                // Botón CONTINUAR COMO INVITADO
+                // Botón CONTINUAR COMO INVITADO (Requiere escribir un alias explícito)
+                val isAliasValid = guestAlias.trim().isNotBlank()
                 Button(
-                    onClick = { onGuestLogin(guestAlias.ifBlank { "Invitado" }) },
+                    onClick = { 
+                        if (isAliasValid) {
+                            onGuestLogin(guestAlias.trim())
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = primaryRed,
-                        contentColor = Color.White
+                        containerColor = if (isAliasValid) primaryRed else Color(0xFF333333),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF262626),
+                        disabledContentColor = Color.Gray
                     ),
-                    enabled = !isLoading
+                    enabled = !isLoading && isAliasValid
                 ) {
                     Text(
                         text = "CONTINUAR COMO INVITADO",
                         fontWeight = FontWeight.Black,
                         fontSize = 14.sp,
                         letterSpacing = 1.sp
+                    )
+                }
+
+                if (!isAliasValid) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Escribe un alias arriba para continuar",
+                        color = Color.Gray,
+                        fontSize = 11.sp
                     )
                 }
             }

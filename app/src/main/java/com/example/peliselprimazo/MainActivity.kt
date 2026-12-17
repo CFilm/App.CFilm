@@ -43,6 +43,7 @@ import com.cfilm.app.ui.screens.player.PlayerViewModel
 import com.cfilm.app.ui.screens.splash.SplashScreen
 import com.cfilm.app.ui.theme.CFilmTheme
 import com.cfilm.app.ui.utils.DailyNotificationScheduler
+import com.cfilm.app.ui.utils.NotificationHelper
 import androidx.fragment.app.FragmentActivity
 import dagger.hilt.android.AndroidEntryPoint
 import java.net.URLEncoder
@@ -59,6 +60,9 @@ class MainActivity : FragmentActivity() {
     @Inject
     lateinit var adsManager: AdsManager
 
+    @Inject
+    lateinit var notificationHelper: NotificationHelper
+
     private var currentIntent by mutableStateOf<Intent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,8 +78,10 @@ class MainActivity : FragmentActivity() {
 
         try {
             DailyNotificationScheduler.scheduleDailyNotifications(this)
+            notificationHelper.startUserSupportListener()
+            com.cfilm.app.ui.utils.AdminNotificationHelper.startAdminRealtimeListener(this)
         } catch (e: Exception) {
-            Log.e("CFilmMain", "Error scheduling daily notifications: ${e.message}")
+            Log.e("CFilmMain", "Error starting listeners: ${e.message}")
         }
         
         currentIntent = intent

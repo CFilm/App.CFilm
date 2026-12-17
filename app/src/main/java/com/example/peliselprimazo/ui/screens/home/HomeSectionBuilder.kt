@@ -66,12 +66,21 @@ object HomeSectionBuilder {
         if (list.isEmpty() && upcoming.isEmpty()) return emptyList()
         val usedIds = mutableSetOf<Int>()
 
+        val publishedTitleKeys = list.filter { it.serverLinks.isNotEmpty() }
+            .map { it.title.lowercase().replace(Regex("[^a-z0-9]"), "").trim() }
+            .toSet()
+
+        val trueUpcoming = upcoming.filter { item ->
+            val norm = item.title.lowercase().replace(Regex("[^a-z0-9]"), "").trim()
+            norm !in publishedTitleKeys
+        }
+
         // 1. Continuar Viendo
         val watchingItems = watching.take(12)
         usedIds.addAll(watchingItems.map { it.id })
 
         // 2. Próximamente
-        val upcomingItems = upcoming.take(12)
+        val upcomingItems = trueUpcoming.take(12)
         usedIds.addAll(upcomingItems.map { it.id })
 
         // 3. Recién agregados (Ordenados estrictamente por fecha de estreno/agregado)

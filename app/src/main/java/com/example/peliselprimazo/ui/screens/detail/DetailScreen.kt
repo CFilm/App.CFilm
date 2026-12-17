@@ -125,11 +125,8 @@ fun DetailScreen(
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Actualizar", tint = MaterialTheme.colorScheme.primary)
                     }
-                    IconButton(
-                        onClick = { showSupportDialog = true },
-                        modifier = Modifier.padding(4.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                    ) {
-                        Icon(Icons.Default.SupportAgent, contentDescription = "Soporte", tint = MaterialTheme.colorScheme.primary)
+                    Box(modifier = Modifier.padding(4.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape)) {
+                        com.cfilm.app.ui.components.SupportIconWithBadge(onClick = { showSupportDialog = true }, tint = MaterialTheme.colorScheme.primary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)

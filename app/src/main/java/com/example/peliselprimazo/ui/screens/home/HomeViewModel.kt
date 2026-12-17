@@ -418,7 +418,8 @@ class HomeViewModel @Inject constructor(
                 }
                 try {
                     syncContentUseCase()
-                    loadUpcomingContent()
+                    loadUpcomingContent(forceRefresh = true)
+                    delay(400)
                     lastSyncCompletedAtMs = System.currentTimeMillis()
 
                     Log.d("CFilmHome", "syncContentUseCase completed successfully")
@@ -428,14 +429,16 @@ class HomeViewModel @Inject constructor(
                 } catch (e: Exception) {
                     Log.e("CFilmHome", "refreshData exception (offline/error): ${e.message}", e)
                     val hasLocalMovies = allContent.value.isNotEmpty()
+                    val isOffline = networkMonitor.isConnected.firstOrNull() == false
+                    val networkMsg = if (isOffline) "Sin conexión a internet. Revisa tu red." else "Problemas de conexión a internet."
                     if (hasLocalMovies) {
-                        _error.value = null
-                        _isServerOnline.value = true
+                        _error.value = if (isOffline) "Sin conexión a internet. Mostrando contenido guardado." else null
+                        _isServerOnline.value = !isOffline
                         _uiState.value = HomeUiState.Success(allContent.value.size)
                     } else {
-                        _error.value = "Sin servidor disponible - Mostrando contenido guardado"
+                        _error.value = networkMsg
                         _isServerOnline.value = false
-                        _uiState.value = HomeUiState.Error("Sin servidor disponible - Mostrando contenido guardado")
+                        _uiState.value = HomeUiState.Error(networkMsg)
                     }
                 } finally {
                     _isLoading.value = false

@@ -23,11 +23,11 @@ class LocalUserStorage @Inject constructor(
     private val gson = Gson()
 
     var isGuestMode: Boolean
-        get() = prefs.getBoolean("is_guest_mode", true)
+        get() = prefs.getBoolean("is_guest_mode", false)
         set(value) = prefs.edit().putBoolean("is_guest_mode", value).apply()
 
     var guestUsername: String?
-        get() = prefs.getString("guest_username", "Invitado")
+        get() = prefs.getString("guest_username", null)
         set(value) = prefs.edit().putString("guest_username", value).apply()
 
     fun getFavorites(): Set<Int> {

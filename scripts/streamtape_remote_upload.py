@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 """
 Streamtape Remote Upload & Auto-Renewer for CFilm
-Automates server-side remote uploading of video links into existing user-created folders:
-- Movies: Located in existing 'peliculas' folder in root.
-- Series: Located in existing 'series/[Title]/s[Season]' subfolders (e.g., 'series/Breaking Bad/s1').
-- Anime: Located in existing 'anime/[Title]/s[Season]' subfolders (e.g., 'anime/Naruto/s1').
+Automates server-side remote uploading of video links into structured folders:
+- Movies: Uploaded DIRECTLY into root 'peliculas' folder (no subfolder created).
+- Series: Root 'series' -> Subfolder '[Clean Title]' -> Subfolder 's[Season]' (auto-created if missing).
+- Anime: Root 'anime' -> Subfolder '[Clean Title]' -> Subfolder 's[Season]' (auto-created if missing).
 
 100% Automated Inactive Videos Renewer:
-- Scrapes Streamtape's 'Inactive Videos' page directly (no manual copying needed).
-- Automatically parses filename, detects Category (Anime/Series/Movie), Title, and Season.
-- Locates the existing folder structure created by user and re-uploads each video.
-- Displays detailed URL verification logs and summary table.
-- Leaves old expiring files untouched (Streamtape will auto-delete them).
+- Reads 'inactivos.txt' automatically.
+- Advanced Romaji & Anime particle detection (handles particles like ' no ', ' ga ', ' wo ' even across underscores/dashes).
+- Triggers remote upload into the correct root folder ('peliculas', 'series', or 'anime').
+- Performs targeted cleanup: checks root and target destination folder for old/duplicate files.
 """
 
 import sys
@@ -49,14 +48,15 @@ def load_credentials_from_secrets(secrets_file: str) -> Tuple[Optional[str], Opt
     return login, key, cookie
 
 def send_dev_notification(subject: str, message: str, topic: str = "cfilm_alertas_streamtape"):
-    """Sends a real-time push notification to developer's phone/devices via ntfy.sh (100% free, instant)."""
+    """Sends a real-time push notification to developer's phone/devices via ntfy.sh (ASCII safe headers)."""
     try:
         url = f"https://ntfy.sh/{topic}"
+        safe_subject = subject.encode("ascii", "ignore").decode("ascii") or "CFilm Alerta"
         req = urllib.request.Request(
             url,
             data=message.encode("utf-8"),
             headers={
-                "Title": subject,
+                "Title": safe_subject,
                 "Tags": "warning,tv,film",
                 "Priority": "high"
             }
@@ -87,16 +87,30 @@ def parse_media_info_from_filename(filename_or_url: str) -> Tuple[str, Optional[
     """
     Parses filename or URL to extract (title, season, episode, category).
     category is one of: 'movie', 'series', 'anime'
-    Example: 'naruto_s01e02.mp4' -> ('Naruto', 1, 2, 'anime')
-    Example: 'breaking_bad_s01e02.mp4' -> ('Breaking Bad', 1, 2, 'series')
-    Example: 'avatar_the_way_of_water_2022.mp4' -> ('Avatar The Way Of Water', None, None, 'movie')
+    Features robust Romaji & Anime particle detection (e.g. ' no ', ' ga ', ' wo ') to correctly route anime to 'anime'.
     """
     unquoted = urllib.parse.unquote(filename_or_url)
     clean_name = unquoted.split("?")[0].split("#")[0].split("/")[-1]
     clean_name = re.sub(r"\.(mp4|mkv|avi|mov|wmv|flv|webm|m3u8)$", "", clean_name, flags=re.IGNORECASE)
 
-    lower_full = unquoted.lower()
-    is_anime_keyword = "anime" in lower_full or "animé" in lower_full or "naruto" in lower_full or "one piece" in lower_full or "dragon ball" in lower_full or "shingeki" in lower_full or "boruto" in lower_full or "bleach" in lower_full or "jujutsu" in lower_full or "demon slayer" in lower_full or "kimetsu" in lower_full
+    # Normalize underscores, dashes, and dots to spaces for robust particle matching
+    search_str = f" {clean_name.lower().replace('_', ' ').replace('-', ' ').replace('.', ' ')} "
+
+    anime_particles = [" no ", " ga ", " wo ", " wa ", " ni ", " o ", " de ", " to ", " ka ", " tachi ", " kyou ", " shi "]
+    has_anime_particle = any(p in search_str for p in anime_particles)
+
+    anime_keywords = [
+        "anime", "animé", "sub esp", "crunchyroll", "horriblesubs", "erai-raws", "eac",
+        "naruto", "one piece", "dragon ball", "shingeki", "boruto", "bleach", "jujutsu",
+        "demon slayer", "kimetsu", "choujun", "boku", "kaisen", "academia", "sword art",
+        "tokyo revengers", "spy x family", "chainsaw", "blue lock", "vinland", "oshi no ko",
+        "solo leveling", "kaiju", "mashle", "frieren", "one punch", "dr stone", "hunter",
+        "fullmetal", "death note", "steins", "code geass", "mob psycho", "black clover",
+        "fairy tail", "senpai", "kun", "chan", "sama", "otaku", "kyou", "shoujo", "shonen",
+        "hyouken", "majutsushi", "suberu", "sekai", "isekai", "tensura", "rezero", "gundam"
+    ]
+
+    is_anime_keyword = any(kw in search_str for kw in anime_keywords) or has_anime_particle
 
     name_clean = re.sub(r"[._\-/]", " ", clean_name)
 
@@ -162,41 +176,26 @@ class StreamtapeUploader:
             return res["result"].get("folders", [])
         return []
 
-    def get_existing_folder(self, folder_name: str, parent_folder_id: Optional[str] = None) -> Optional[str]:
-        """
-        Locates an existing folder matching folder_name under parent_folder_id.
-        Does NOT create any new folder if not found. Returns folder_id if found, or parent_folder_id.
-        """
-        cache_key = (parent_folder_id, folder_name.strip().lower())
-        if cache_key in self.folder_cache:
-            return self.folder_cache[cache_key]
-
-        existing_folders = self.list_folders(parent_folder_id)
-        for folder in existing_folders:
-            if folder.get("name", "").strip().lower() == folder_name.strip().lower():
-                folder_id = folder["id"]
-                self.folder_cache[cache_key] = folder_id
-                print(f"[✓] Located existing folder '{folder.get('name')}' -> ID: {folder_id}")
+    def create_folder(self, folder_name: str, parent_folder_id: Optional[str] = None) -> Optional[str]:
+        """Creates a folder in Streamtape under parent_folder_id and returns its new folder ID."""
+        print(f"[*] Creating folder '{folder_name}' (Parent ID: {parent_folder_id or 'Root'})...")
+        res = make_api_request("file/createfolder", {
+            "login": self.login,
+            "key": self.key,
+            "name": folder_name.strip(),
+            "pid": parent_folder_id
+        })
+        if res.get("status") == 200 and res.get("result"):
+            folder_id = res["result"].get("folderid") or res["result"].get("id")
+            if folder_id:
+                print(f"[✓] Created folder '{folder_name}' successfully -> ID: {folder_id}")
+                self.folder_cache[(parent_folder_id, folder_name.strip().lower())] = folder_id
                 return folder_id
-
-        # Folder not found -> DO NOT create, log info
-        parent_desc = f"under parent ID '{parent_folder_id}'" if parent_folder_id else "in root"
-        print(f"[!] Folder '{folder_name}' not found {parent_desc}. (Using parent location).")
+        print(f"[!] Failed to create folder '{folder_name}': {res.get('msg')}")
         return parent_folder_id
 
-    def find_root_folders_by_names(self, names: List[str]) -> List[str]:
-        """Finds root folder IDs matching any of the given names (case-insensitive, singular/plural)."""
-        root_folders = self.list_folders(None)
-        matched_ids = []
-        clean_names = [n.strip().lower() for n in names]
-        for f in root_folders:
-            fname = f.get("name", "").strip().lower()
-            if fname in clean_names or any(cn == fname for cn in clean_names):
-                matched_ids.append(f["id"])
-        return matched_ids
-
-    def find_subfolder_by_name(self, parent_folder_id: str, folder_name: str) -> Optional[str]:
-        """Finds a subfolder ID under parent_folder_id matching folder_name (fuzzy/flexible match)."""
+    def get_or_create_subfolder(self, parent_folder_id: Optional[str], folder_name: str) -> Optional[str]:
+        """Locates an existing subfolder (normalized match) or creates it if missing."""
         cache_key = (parent_folder_id, folder_name.strip().lower())
         if cache_key in self.folder_cache:
             return self.folder_cache[cache_key]
@@ -204,89 +203,131 @@ class StreamtapeUploader:
         subfolders = self.list_folders(parent_folder_id)
         target_clean = folder_name.strip().lower().replace("_", " ").replace("-", " ")
 
-        # 1. Exact match
         for f in subfolders:
             fname = f.get("name", "").strip().lower().replace("_", " ").replace("-", " ")
-            if fname == target_clean:
+            if fname == target_clean or target_clean in fname or fname in target_clean:
                 fid = f["id"]
                 self.folder_cache[cache_key] = fid
                 print(f"[✓] Located existing folder '{f.get('name')}' -> ID: {fid}")
                 return fid
 
-        # 2. Flexible / Partial match
-        for f in subfolders:
-            fname = f.get("name", "").strip().lower().replace("_", " ").replace("-", " ")
-            if target_clean in fname or fname in target_clean:
-                fid = f["id"]
-                self.folder_cache[cache_key] = fid
-                print(f"[✓] Located matching subfolder '{f.get('name')}' -> ID: {fid}")
-                return fid
+        # Not found -> create automatically
+        new_fid = self.create_folder(folder_name, parent_folder_id)
+        if new_fid:
+            self.folder_cache[cache_key] = new_fid
+        return new_fid
 
-        return None
+    def delete_file(self, file_id: str) -> bool:
+        """Deletes an old/inactive file from Streamtape account."""
+        print(f"[*] Deleting old file ID '{file_id}' from Streamtape...")
+        res = make_api_request("file/delete", {
+            "login": self.login,
+            "key": self.key,
+            "file": file_id
+        })
+        if res.get("status") == 200:
+            print(f"[✓] Successfully deleted old file ID '{file_id}'.")
+            return True
+        else:
+            print(f"[!] Failed to delete file ID '{file_id}': {res.get('msg')}")
+            return False
+
+    def delete_old_files_targeted(self, target_folder_id: Optional[str], title: str, exclude_file_id: Optional[str] = None):
+        """
+        Targeted lightning-fast cleanup:
+        1. Checks root folder for loose matching files.
+        2. Checks the specific target destination folder for matching files.
+        """
+        print(f"[*] Performing targeted cleanup for '{title}' (checking root and target folder)...")
+        folders_to_check = [None] # None represents root
+        if target_folder_id and str(target_folder_id).lower() != "none":
+            folders_to_check.append(target_folder_id)
+
+        clean_target = title.strip().lower().replace("_", " ").replace("-", " ")
+        deleted_count = 0
+
+        for f_id in folders_to_check:
+            try:
+                res = make_api_request("file/list", {
+                    "login": self.login,
+                    "key": self.key,
+                    "folder": f_id
+                })
+                if res.get("status") == 200 and res.get("result"):
+                    files = res["result"].get("files", [])
+                    for file in files:
+                        fid = file.get("link") or file.get("fileid") or file.get("id")
+                        fname = file.get("name", "").strip().lower().replace("_", " ").replace("-", " ")
+                        if fid and fid != exclude_file_id:
+                            if clean_target in fname or fname in clean_target:
+                                loc_desc = "root (loose file)" if f_id is None else "target folder"
+                                print(f"[!] Found old duplicate in {loc_desc}: '{file.get('name')}' (ID: {fid})")
+                                if self.delete_file(fid):
+                                    deleted_count += 1
+            except Exception as e:
+                print(f"[!] Warning during targeted cleanup in folder {f_id}: {e}")
+
+        print(f"[✓] Targeted cleanup completed: Deleted {deleted_count} old matching file(s).")
 
     def get_target_folder_id_for_media(self, category: str, title: str, season: Optional[int] = None) -> Tuple[Optional[str], str]:
         """
-        Smart Folder Resolver:
-        1. First checks if 'title' folder exists under 'anime' or 'animes' in Streamtape.
-        2. Next checks if 'title' folder exists under 'series' or 'serie'.
-        3. Fallback to requested category.
-        Returns Tuple[folder_id, verified_category].
+        Smart Folder Resolver & Auto-Creator:
+        - Movies: Uploaded DIRECTLY into root 'peliculas' folder (no subfolder created).
+        - Series: Root 'series' -> Subfolder '[Clean Title]' -> Subfolder 's[Season]' (auto-created if missing).
+        - Anime: Root 'anime' -> Subfolder '[Clean Title]' -> Subfolder 's[Season]' (auto-created if missing).
         """
-        clean_title = title.strip().lower().replace("_", " ").replace("-", " ")
-
-        # 1. Check under 'anime' or 'animes' root folders first
-        anime_roots = self.find_root_folders_by_names(["anime", "animes"])
-        for anime_root_id in anime_roots:
-            title_id = self.find_subfolder_by_name(anime_root_id, clean_title)
-            if title_id:
-                season_name = f"s{season or 1}"
-                season_id = self.find_subfolder_by_name(title_id, season_name)
-                final_id = season_id or title_id
-                print(f"[✓] Smart Resolver: Identified as ANIME under folder '{title}' -> ID: {final_id}")
-                return final_id, "anime"
-
-        # 2. Check under 'series' or 'serie' root folders
-        series_roots = self.find_root_folders_by_names(["series", "serie"])
-        for series_root_id in series_roots:
-            title_id = self.find_subfolder_by_name(series_root_id, clean_title)
-            if title_id:
-                season_name = f"s{season or 1}"
-                season_id = self.find_subfolder_by_name(title_id, season_name)
-                final_id = season_id or title_id
-                print(f"[✓] Smart Resolver: Identified as SERIES under folder '{title}' -> ID: {final_id}")
-                return final_id, "series"
-
-        # 3. Fallback to requested category
+        clean_title = title.strip().lower().replace("_", " ").replace("-", " ").title()
         cat = category.strip().lower()
-        if cat in ("movie", "peliculas", "película", "pelicula"):
-            movies_roots = self.find_root_folders_by_names(["peliculas", "pelicula", "movies", "movie"])
-            return (movies_roots[0] if movies_roots else None), "movie"
-        elif cat == "anime":
-            if anime_roots:
-                title_id = self.find_subfolder_by_name(anime_roots[0], clean_title)
-                if title_id:
-                    season_id = self.find_subfolder_by_name(title_id, f"s{season or 1}")
-                    return (season_id or title_id), "anime"
-                return anime_roots[0], "anime"
-        else:
-            if series_roots:
-                title_id = self.find_subfolder_by_name(series_roots[0], clean_title)
-                if title_id:
-                    season_id = self.find_subfolder_by_name(title_id, f"s{season or 1}")
-                    return (season_id or title_id), "series"
-                return series_roots[0], "series"
 
-        return None, category
+        root_folders = self.list_folders(None)
+
+        if cat in ("movie", "peliculas", "película", "pelicula"):
+            peliculas_root_id = None
+            for f in root_folders:
+                fname = f.get("name", "").strip().lower()
+                if fname in ("peliculas", "pelicula", "películas", "movies", "movie"):
+                    peliculas_root_id = f["id"]
+                    print(f"[✓] Found root 'peliculas' folder -> ID: {peliculas_root_id}")
+                    break
+            if not peliculas_root_id:
+                peliculas_root_id = self.create_folder("peliculas", None)
+
+            # Movies go DIRECTLY into 'peliculas' root folder (no subfolder created!)
+            print(f"[✓] Target Movie Folder (Directly inside 'peliculas') -> ID: {peliculas_root_id}")
+            return peliculas_root_id, "movie"
+        else:
+            target_root_name = "anime" if cat == "anime" else "series"
+            possible_names = ["anime", "animes"] if cat == "anime" else ["series", "serie", "series de tv"]
+
+            root_id = None
+            for f in root_folders:
+                fname = f.get("name", "").strip().lower()
+                if fname in possible_names:
+                    root_id = f["id"]
+                    print(f"[✓] Found root '{f.get('name')}' folder -> ID: {root_id}")
+                    break
+            if not root_id:
+                root_id = self.create_folder(target_root_name, None)
+
+            title_folder_id = self.get_or_create_subfolder(root_id, clean_title)
+            season_name = f"s{season or 1}"
+            season_folder_id = self.get_or_create_subfolder(title_folder_id, season_name)
+
+            print(f"[✓] Target {cat.upper()} Folder (strictly inside '{target_root_name}') -> Title: '{clean_title}' | Season: '{season_name}' -> ID: {season_folder_id}")
+            return season_folder_id, cat
 
     def add_remote_upload(self, video_url: str, folder_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """Connects to Streamtape /remotedl/add endpoint to start server-side transfer."""
-        print(f"[*] Submitting remote upload for: {video_url}")
-        res = make_api_request("remotedl/add", {
+        print(f"[*] Submitting remote upload for: {video_url} (Folder ID: {folder_id})")
+        params = {
             "login": self.login,
             "key": self.key,
-            "url": video_url,
-            "folder": folder_id
-        })
+            "url": video_url
+        }
+        if folder_id and str(folder_id).lower() != "none" and str(folder_id).strip():
+            params["folder"] = str(folder_id).strip()
+
+        res = make_api_request("remotedl/add", params)
 
         if res.get("status") == 200 and res.get("result"):
             result = res["result"]
@@ -304,48 +345,12 @@ class StreamtapeUploader:
             res = make_api_request("remotedl/list", {"login": self.login, "key": self.key})
         return res
 
-    def fetch_inactive_links_from_streamtape_panel(self) -> List[str]:
-        """
-        Scrapes 'https://streamtape.com/accpanel?inactive' automatically
-        using session cookie or login credentials to fetch all expiring video links.
-        """
-        print("[*] Connecting to Streamtape panel 'Inactive Videos'...")
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-        }
-        if self.cookie:
-            headers["Cookie"] = self.cookie
-
-        url = "https://streamtape.com/accpanel?inactive"
-        req = urllib.request.Request(url, headers=headers)
-
-        try:
-            with urllib.request.urlopen(req, context=ssl_context, timeout=30) as resp:
-                html = resp.read().decode("utf-8", errors="ignore")
-                found_links = re.findall(r"https://streamtape\.com/v/[a-zA-Z0-9]+/[^\"'\s<>]+", html)
-                if not found_links:
-                    found_links = [f"https://streamtape.com{path}" for path in re.findall(r"/v/[a-zA-Z0-9]+/[^\"'\s<>]+", html)]
-
-                distinct_links = list(dict.fromkeys(found_links))
-                print(f"[✓] Scraped {len(distinct_links)} inactive link(s) from Streamtape panel.")
-                if distinct_links:
-                    send_dev_notification(
-                        subject="🚨 Alerta CFilm: Videos Inactivos Detectados",
-                        message=f"Se detectaron {len(distinct_links)} video(s) inactivos en Streamtape. Iniciando re-subida..."
-                    )
-                return distinct_links
-        except Exception as e:
-            print(f"[!] Warning: Could not scrape panel directly: {e}")
-            print("    Make sure STREAMTAPE_COOKIE=... is saved in secrets.properties.")
-            return []
-
     def process_inactive_video_links(self, urls: List[str]):
         """
-        Takes a list of expiring links copied or scraped from Streamtape 'Inactive Videos'.
-        Automatically parses media info for each link, locates the existing target folder
-        (peliculas, series/[Title]/s[Season], or anime/[Title]/s[Season]), and triggers remote upload.
-        Displays detailed verification logs for each URL.
+        Takes a list of expiring links from 'inactivos.txt'.
+        Parses media info, places movies directly into 'peliculas' root folder (no subfolder),
+        puts series/anime in 'series/[Title]/s[Season]' or 'anime/[Title]/s[Season]',
+        triggers remote upload, and performs lightning-fast targeted cleanup (root + target folder).
         """
         if not urls:
             print("[!] No inactive video links found to process.")
@@ -380,6 +385,16 @@ class StreamtapeUploader:
             if result:
                 upload_id = result.get("id")
                 success_count += 1
+
+                # Delete specific old file
+                m_file = re.search(r"/v/([a-zA-Z0-9]+)", video_url)
+                old_file_id = m_file.group(1) if m_file else None
+                if old_file_id:
+                    self.delete_file(old_file_id)
+
+                # Perform lightning-fast targeted cleanup (Root + Target Destination Folder)
+                self.delete_old_files_targeted(target_folder_id, title, exclude_file_id=old_file_id)
+
                 results_list.append({
                     "url": video_url,
                     "title": title,
@@ -399,7 +414,7 @@ class StreamtapeUploader:
         print(f"=========================================================================\n")
 
         send_dev_notification(
-            subject="🎬 CFilm: Renovación Automática de Videos Completa",
+            subject="CFilm: Renovacion Automatica de Videos Completa",
             message=f"Se procesaron e iniciaron las re-subidas remotas de {success_count} de {len(urls)} videos inactivos en Streamtape."
         )
 
@@ -418,7 +433,7 @@ def main():
     parser.add_argument("--type", type=str, choices=["movie", "series", "anime"], help="Explicit category type")
 
     parser.add_argument("--list-folders", action="store_true", help="List all root folders in Streamtape")
-    parser.add_argument("--status", action="store_true", help="Check status of active remote uploads")
+    parser.add_argument("--status", action="store_true", help="Check status of active remote downloads")
     parser.add_argument("--login", type=str, help="Streamtape API Login ID")
     parser.add_argument("--key", type=str, help="Streamtape API Key")
     parser.add_argument("--cookie", type=str, help="Streamtape Session Cookie for web panel scraping")
@@ -428,10 +443,10 @@ def main():
     project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     secrets_path = os.path.join(project_root, "secrets.properties")
 
-    sec_login, sec_key, sec_cookie = load_credentials_from_secrets(secrets_path)
-    login = args.login or sec_login
-    key = args.key or sec_key
-    cookie = args.cookie or sec_cookie
+    sc_login, sc_key, sc_cookie = load_credentials_from_secrets(secrets_path)
+    login = args.login or sc_login
+    key = args.key or sc_key
+    cookie = args.cookie or sc_cookie
 
     if not login or not key:
         print("[!] Error: STREAMTAPE_LOGIN and STREAMTAPE_KEY are required in secrets.properties.")
@@ -488,7 +503,7 @@ def main():
             title, season, episode, category = parse_media_info_from_filename(args.url)
             print(f"[*] Auto-detected: Category='{category}', Title='{title}', Season={season or 'N/A'}, Episode={episode or 'N/A'}")
 
-        target_folder_id = uploader.get_target_folder_id_for_media(category, title, season)
+        target_folder_id, final_category = self.get_target_folder_id_for_media(category, title, season)
         uploader.add_remote_upload(args.url, folder_id=target_folder_id)
         return
 

@@ -147,9 +147,7 @@ fun TopBarHeader(
                         }
                     }
                     if (onSupportClick != null) {
-                        IconButton(onClick = onSupportClick) {
-                            Icon(Icons.Default.SupportAgent, contentDescription = "Soporte", tint = MaterialTheme.colorScheme.primary)
-                        }
+                        com.cfilm.app.ui.components.SupportIconWithBadge(onClick = onSupportClick, tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }

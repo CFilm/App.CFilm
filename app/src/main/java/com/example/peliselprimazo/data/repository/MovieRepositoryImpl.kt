@@ -350,10 +350,10 @@ class MovieRepositoryImpl @Inject constructor(
             if (login.isBlank() || key.isBlank()) continue
 
             var attempt = 0
-            while (attempt < 3) {
+            while (attempt < 5) {
                 attempt++
                 try {
-                    Log.d("StreamtapeApi", "Resolving download URL for cleanFileId=$cleanFileId (attempt $attempt/3, login=$login)")
+                    Log.d("StreamtapeApi", "Resolving download URL for cleanFileId=$cleanFileId (attempt $attempt/5, login=$login)")
 
                     val ticketResp = streamtapeApi.getDownloadTicket(cleanFileId, login, key)
                     val ticket = ticketResp?.result?.ticket
@@ -379,7 +379,7 @@ class MovieRepositoryImpl @Inject constructor(
                     Log.e("StreamtapeApi", "Error resolving download URL on attempt $attempt: ${e.message}", e)
                 }
 
-                if (attempt < 3) {
+                if (attempt < 5) {
                     val waitTimeMs = (5000L..8000L).random()
                     delay(waitTimeMs)
                 }
@@ -655,6 +655,7 @@ class MovieRepositoryImpl @Inject constructor(
     override suspend fun refreshContent() {
         withContext(Dispatchers.IO) {
             refreshMutex.withLock {
+                streamUrlCache.clear()
                 val syncStartTime = System.currentTimeMillis()
                 try {
                 val remoteData = fetchRemoteUserData()
@@ -677,6 +678,7 @@ class MovieRepositoryImpl @Inject constructor(
                 val existingMoviesForLookup = movieDao.getAllMoviesSync()
                 val existingByIdMap = existingMoviesForLookup.associateBy { it.id }
                 val fileIdToMovieAndLinkMap = mutableMapOf<String, Pair<MovieEntity, ServerLink>>()
+
                 existingMoviesForLookup.forEach { movie ->
                     movie.serverLinks.forEach { link ->
                         fileIdToMovieAndLinkMap[link.fileId] = movie to link
@@ -703,31 +705,16 @@ class MovieRepositoryImpl @Inject constructor(
                         info = info.copy(isTv = true)
                     } else if (triple.third == "MOVIE") {
                         info = info.copy(isTv = false, isAnime = false)
+                    } else if (triple.third == "ANIME") {
+                        info = info.copy(isTv = true, isAnime = true)
                     }
 
                     val stableId = getStableMovieId(info.cleanTitle, info.year, info.isTv, info.isAnime)
                     val prevMatch = fileIdToMovieAndLinkMap[link.fileId]
                     val prevMovie = prevMatch?.first
-                    val prevLink = prevMatch?.second
-                    val prevParsed = prevLink?.fileName?.let { FileNameParser.parseFileName(it) }
 
-                    val isRenamed = prevMatch != null && (
-                        if (prevParsed != null) {
-                            !prevParsed.cleanTitle.equals(info.cleanTitle, ignoreCase = true) ||
-                                prevParsed.year != info.year ||
-                                prevParsed.isTv != info.isTv ||
-                                prevParsed.isAnime != info.isAnime ||
-                                prevParsed.season != info.season ||
-                                prevParsed.episode != info.episode
-                        } else {
-                            stableId != prevMovie?.id &&
-                                !prevMovie!!.title.contains(info.cleanTitle, ignoreCase = true) &&
-                                !prevMovie.overview.contains(info.cleanTitle, ignoreCase = true)
-                        }
-                    )
-
-                    val id = if (isRenamed || prevMovie == null) stableId else prevMovie.id
-                    ResolvedSyncItem(info, link, id, isRenamed)
+                    val id = prevMovie?.id ?: stableId
+                    ResolvedSyncItem(info, link, id, isRenamed = false)
                 }
 
                 val grouped = resolvedItems.groupBy { it.movieId }
@@ -914,7 +901,7 @@ class MovieRepositoryImpl @Inject constructor(
                         existing.serverLinks.all { it.serverName.equals("Streamtape", ignoreCase = true) }
                     }
 
-                    if (deletedByAdminEntities.isNotEmpty()) {
+                    if (deletedByAdminEntities.isNotEmpty() && activeMovieIds.size >= (existingEntities.size * 0.3).toInt()) {
                         Log.d("PrimazoSync", "Eliminando ${deletedByAdminEntities.size} contenidos eliminados por el administrador del servidor")
                         movieDao.deleteMovies(deletedByAdminEntities)
                     }
@@ -1176,25 +1163,40 @@ class MovieRepositoryImpl @Inject constructor(
 
         try {
             val uid = firebaseAuth.currentUser?.uid ?: return
+            val movie = movieDao.getMovieById(movieId)
+            val movieTitle = movie?.title ?: "Contenido ID $movieId"
             val report = mapOf(
                 "movieId" to movieId,
+                "movieTitle" to movieTitle,
                 "server" to serverName,
                 "fileId" to fileId,
                 "timestamp" to System.currentTimeMillis(),
                 "userId" to uid
             )
             firestore.collection("reports").add(report).await()
-            com.cfilm.app.ui.utils.AdminNotificationHelper.sendAdminPush("Enlace Roto (ID: $movieId)", "Servidor: $serverName | FileId: $fileId")
+
+            val ticketRef = firestore.collection("support_tickets").document(uid)
+            ticketRef.set(
+                mapOf(
+                    "reportedContentTitle" to movieTitle,
+                    "reportedServerName" to serverName,
+                    "lastMessage" to "🚨 Reporte de enlace roto: $movieTitle ($serverName)",
+                    "updatedAt" to System.currentTimeMillis()
+                ),
+                com.google.firebase.firestore.SetOptions.merge()
+            ).await()
+
+            com.cfilm.app.ui.utils.AdminNotificationHelper.sendAdminPush("🚨 Enlace Roto: $movieTitle", "Servidor: $serverName | ID: $movieId")
         } catch (e: Exception) {
             Log.w("MovieRepository", "Firestore sync error in reportBrokenLink: ${e.message}")
         }
     }
 
     override fun getUser(): Flow<User?> = combine(_currentUser.asStateFlow(), _avatarOverride.asStateFlow()) { user, override ->
-        val guestName = localUserStorage.guestUsername ?: "Invitado"
-        val baseUser = user ?: if (isGuestMode()) User(username = guestName, isLoggedIn = true) else User(username = "Usuario", isLoggedIn = false)
+        val guestName = localUserStorage.guestUsername
+        val baseUser = user ?: if (isGuestMode() && !guestName.isNullOrBlank()) User(username = guestName, isLoggedIn = true) else null
         if (override != null) {
-            baseUser.copy(profilePictureUri = override)
+            baseUser?.copy(profilePictureUri = override)
         } else {
             baseUser
         }
@@ -1202,14 +1204,19 @@ class MovieRepositoryImpl @Inject constructor(
 
     override fun isGuestMode(): Boolean {
         val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-        return prefs.getBoolean("is_guest_mode", false) || firebaseAuth.currentUser?.isAnonymous == true
+        val isGuestPref = prefs.getBoolean("is_guest_mode", false) || localUserStorage.isGuestMode
+        val alias = localUserStorage.guestUsername
+        return isGuestPref && !alias.isNullOrBlank()
     }
 
     override fun continueAsGuest(username: String) {
+        val cleanName = username.trim()
+        if (cleanName.isBlank()) return
+
         val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
         prefs.edit().putBoolean("is_guest_mode", true).apply()
-        val cleanName = username.trim().ifBlank { "Invitado" }
         localUserStorage.guestUsername = cleanName
+        localUserStorage.isGuestMode = true
         _currentUser.value = User(username = cleanName, isLoggedIn = true)
         if (firebaseAuth.currentUser == null) {
             firebaseAuth.signInAnonymously().addOnFailureListener {
@@ -1361,13 +1368,13 @@ class MovieRepositoryImpl @Inject constructor(
             .replace(Regex("[^a-z0-9]"), " ")
             .trim()
         val words = titleLower.split(Regex("\\s+")).filter { it.isNotBlank() }
-        val stableKey = if (isTv || isAnime) {
-            val baseKey = words.take(3).joinToString(" ").ifBlank { titleLower }
-            "tv|$baseKey"
-        } else {
-            val baseKey = words.joinToString(" ").ifBlank { titleLower }
-            "movie|$baseKey|${year ?: "unknown"}"
+        val baseKey = words.joinToString(" ").ifBlank { titleLower }
+        val categoryPrefix = when {
+            isAnime -> "anime"
+            isTv -> "tv"
+            else -> "movie"
         }
+        val stableKey = "$categoryPrefix|$baseKey"
         return stableKey.hashCode()
     }
 }
