@@ -646,7 +646,7 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                             .clip(RoundedCornerShape(16.dp))
                             .clickable {
                                 val textToSend = if (option.contains("CLABE")) {
-                                    "💳 CLABE: 646180157404282199 (Banco: Nubank). Nota: Regístrate con correo electrónico y colócalo en el concepto para validar tu pago."
+                                    "💳 CLABE: 63818001012480192 (Banco: Nubank). Nota: Regístrate con correo electrónico y colócalo en el concepto para validar tu pago."
                                 } else option
                                 sendMessage(textToSend)
                             },
