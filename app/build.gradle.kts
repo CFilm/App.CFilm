@@ -24,17 +24,27 @@ android {
         applicationId = "com.example.peliselprimazo"
         minSdk = 24
         targetSdk = 35
-        versionCode = 28
-        versionName = "2.5.12"
+        versionCode = 29
+        versionName = "2.5.13"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "TMDB_API_KEY", "\"${secrets["TMDB_API_KEY"] ?: ""}\"")
+        buildConfigField("String", "TMDB_API_KEY_2", "\"${secrets["TMDB_API_KEY_2"] ?: ""}\"")
+        buildConfigField("String", "TMDB_READ_TOKEN_2", "\"${secrets["TMDB_READ_TOKEN_2"] ?: ""}\"")
+        buildConfigField("String", "TMDB_API_KEY_3", "\"${secrets["TMDB_API_KEY_3"] ?: ""}\"")
+        buildConfigField("String", "TMDB_READ_TOKEN_3", "\"${secrets["TMDB_READ_TOKEN_3"] ?: ""}\"")
         buildConfigField("String", "IRONSOURCE_APP_KEY", "\"${secrets["IRONSOURCE_APP_KEY"] ?: ""}\"")
         buildConfigField("String", "JELLYFIN_BASE_URL", "\"${secrets["JELLYFIN_BASE_URL"] ?: "https://app.cfilm.site/"}\"")
         buildConfigField("String", "JELLYFIN_API_KEY", "\"${secrets["JELLYFIN_API_KEY"] ?: ""}\"")
         buildConfigField("String", "STREAMTAPE_LOGIN", "\"${secrets["STREAMTAPE_LOGIN"] ?: ""}\"")
         buildConfigField("String", "STREAMTAPE_KEY", "\"${secrets["STREAMTAPE_KEY"] ?: ""}\"")
+        buildConfigField("String", "STREAMTAPE_LOGIN_SERVER2", "\"${secrets["STREAMTAPE_LOGIN_SERVER2"] ?: ""}\"")
+        buildConfigField("String", "STREAMTAPE_KEY_SERVER2", "\"${secrets["STREAMTAPE_KEY_SERVER2"] ?: ""}\"")
+        buildConfigField("String", "STREAMTAPE_LOGIN_SERVER3", "\"${secrets["STREAMTAPE_LOGIN_SERVER3"] ?: ""}\"")
+        buildConfigField("String", "STREAMTAPE_KEY_SERVER3", "\"${secrets["STREAMTAPE_KEY_SERVER3"] ?: ""}\"")
+        buildConfigField("String", "STREAMTAPE_LOGIN_SERVER4", "\"${secrets["STREAMTAPE_LOGIN_SERVER4"] ?: ""}\"")
+        buildConfigField("String", "STREAMTAPE_KEY_SERVER4", "\"${secrets["STREAMTAPE_KEY_SERVER4"] ?: ""}\"")
         buildConfigField("String", "STREAMTAPE_LOGIN_MOVIES", "\"${secrets["STREAMTAPE_LOGIN_MOVIES"] ?: secrets["STREAMTAPE_LOGIN"] ?: ""}\"")
         buildConfigField("String", "STREAMTAPE_KEY_MOVIES", "\"${secrets["STREAMTAPE_KEY_MOVIES"] ?: secrets["STREAMTAPE_KEY"] ?: ""}\"")
         buildConfigField("String", "STREAMTAPE_LOGIN_SERIES", "\"${secrets["STREAMTAPE_LOGIN_SERIES"] ?: secrets["STREAMTAPE_LOGIN"] ?: ""}\"")

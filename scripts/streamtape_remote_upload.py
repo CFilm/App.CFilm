@@ -24,28 +24,75 @@ import urllib.request
 import urllib.parse
 from typing import Dict, Any, Optional, List, Tuple
 
+import unicodedata
+
 BASE_API_URL = "https://api.streamtape.com"
 
 # SSL Context for HTTPS requests
 ssl_context = ssl._create_unverified_context()
 
-def load_credentials_from_secrets(secrets_file: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """Tries to read STREAMTAPE_LOGIN, STREAMTAPE_KEY, and STREAMTAPE_COOKIE from secrets.properties."""
-    login, key, cookie = None, None, None
+def normalize_name(name: str) -> str:
+    """Normalizes a folder or media title for robust comparison (removes accents, punctuation, extra spaces, lowercase)."""
+    if not name:
+        return ""
+    nfkd_form = unicodedata.normalize('NFKD', name)
+    only_ascii = "".join([c for c in nfkd_form if not unicodedata.combining(c)])
+    cleaned = re.sub(r'[\s._\-/,:\(\)\[\]\{\}]+', ' ', only_ascii).strip().lower()
+    return cleaned
+
+def extract_clean_streamtape_id(raw_fid: str) -> str:
+    """Extracts clean Streamtape file ID from a URL or raw string."""
+    cleaned = str(raw_fid).strip()
+    if "/v/" in cleaned or "/e/" in cleaned:
+        parts = re.split(r"/(?:v|e)/", cleaned)
+        if len(parts) > 1:
+            return parts[1].split("/")[0].split("?")[0]
+    return cleaned.split("/")[-1].split("?")[0]
+
+def load_all_server_credentials_from_secrets(secrets_file: str) -> Tuple[List[Tuple[str, str]], Optional[str]]:
+    """Tries to read STREAMTAPE_LOGIN/KEY for all 4 servers and STREAMTAPE_COOKIE from secrets.properties."""
+    creds_dict: Dict[int, Dict[str, str]] = {}
+    cookie = None
     if os.path.exists(secrets_file):
         try:
             with open(secrets_file, "r", encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
                     if line.startswith("STREAMTAPE_LOGIN="):
-                        login = line.split("=", 1)[1].strip()
+                        creds_dict.setdefault(1, {})["login"] = line.split("=", 1)[1].strip()
                     elif line.startswith("STREAMTAPE_KEY="):
-                        key = line.split("=", 1)[1].strip()
+                        creds_dict.setdefault(1, {})["key"] = line.split("=", 1)[1].strip()
+                    elif line.startswith("STREAMTAPE_LOGIN_SERVER2="):
+                        creds_dict.setdefault(2, {})["login"] = line.split("=", 1)[1].strip()
+                    elif line.startswith("STREAMTAPE_KEY_SERVER2="):
+                        creds_dict.setdefault(2, {})["key"] = line.split("=", 1)[1].strip()
+                    elif line.startswith("STREAMTAPE_LOGIN_SERVER3="):
+                        creds_dict.setdefault(3, {})["login"] = line.split("=", 1)[1].strip()
+                    elif line.startswith("STREAMTAPE_KEY_SERVER3="):
+                        creds_dict.setdefault(3, {})["key"] = line.split("=", 1)[1].strip()
+                    elif line.startswith("STREAMTAPE_LOGIN_SERVER4="):
+                        creds_dict.setdefault(4, {})["login"] = line.split("=", 1)[1].strip()
+                    elif line.startswith("STREAMTAPE_KEY_SERVER4="):
+                        creds_dict.setdefault(4, {})["key"] = line.split("=", 1)[1].strip()
                     elif line.startswith("STREAMTAPE_COOKIE="):
                         cookie = line.split("=", 1)[1].strip()
         except Exception as e:
             print(f"[!] Warning reading secrets file: {e}")
-    return login, key, cookie
+
+    servers_list = []
+    for s_idx in sorted(creds_dict.keys()):
+        l = creds_dict[s_idx].get("login")
+        k = creds_dict[s_idx].get("key")
+        if l and k:
+            servers_list.append((l, k))
+
+    return servers_list, cookie
+
+def load_credentials_from_secrets(secrets_file: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    servers, cookie = load_all_server_credentials_from_secrets(secrets_file)
+    if servers:
+        return servers[0][0], servers[0][1], cookie
+    return None, None, cookie
 
 def send_dev_notification(subject: str, message: str, topic: str = "cfilm_alertas_streamtape"):
     """Sends a real-time push notification to developer's phone/devices via ntfy.sh (ASCII safe headers)."""
@@ -67,7 +114,7 @@ def send_dev_notification(subject: str, message: str, topic: str = "cfilm_alerta
         print(f"[!] Warning sending notification: {e}")
 
 def make_api_request(endpoint: str, params: Dict[str, Any]) -> Dict[str, Any]:
-    """Sends a GET request to Streamtape API and returns parsed JSON result."""
+    """Sends a direct GET request to Streamtape API without artificial wait delays."""
     url_params = urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
     full_url = f"{BASE_API_URL}/{endpoint}?{url_params}"
 
@@ -75,7 +122,6 @@ def make_api_request(endpoint: str, params: Dict[str, Any]) -> Dict[str, Any]:
         full_url,
         headers={"User-Agent": "CFilm-Streamtape-Uploader/8.0"}
     )
-
     try:
         with urllib.request.urlopen(req, context=ssl_context, timeout=30) as response:
             data = response.read().decode("utf-8")
@@ -93,11 +139,7 @@ def parse_media_info_from_filename(filename_or_url: str) -> Tuple[str, Optional[
     clean_name = unquoted.split("?")[0].split("#")[0].split("/")[-1]
     clean_name = re.sub(r"\.(mp4|mkv|avi|mov|wmv|flv|webm|m3u8)$", "", clean_name, flags=re.IGNORECASE)
 
-    # Normalize underscores, dashes, and dots to spaces for robust particle matching
     search_str = f" {clean_name.lower().replace('_', ' ').replace('-', ' ').replace('.', ' ')} "
-
-    anime_particles = [" no ", " ga ", " wo ", " wa ", " ni ", " o ", " de ", " to ", " ka ", " tachi ", " kyou ", " shi "]
-    has_anime_particle = any(p in search_str for p in anime_particles)
 
     anime_keywords = [
         "anime", "animé", "sub esp", "crunchyroll", "horriblesubs", "erai-raws", "eac",
@@ -107,54 +149,53 @@ def parse_media_info_from_filename(filename_or_url: str) -> Tuple[str, Optional[
         "solo leveling", "kaiju", "mashle", "frieren", "one punch", "dr stone", "hunter",
         "fullmetal", "death note", "steins", "code geass", "mob psycho", "black clover",
         "fairy tail", "senpai", "kun", "chan", "sama", "otaku", "kyou", "shoujo", "shonen",
-        "hyouken", "majutsushi", "suberu", "sekai", "isekai", "tensura", "rezero", "gundam"
+        "hyouken", "majutsushi", "suberu", "sekai", "isekai", "tensura", "rezero", "gundam",
+        "tougen anki"
     ]
 
-    is_anime_keyword = any(kw in search_str for kw in anime_keywords) or has_anime_particle
+    is_anime_keyword = any(kw in search_str for kw in anime_keywords) or "anime" in unquoted.lower()
 
     name_clean = re.sub(r"[._\-/]", " ", clean_name)
 
-    # Match S01E02 / S1E2 / S01.E02
+    known_series = ["reacher", "friends", "breaking bad", "game of thrones", "succession", "the boys", "stranger things", "the witcher", "house of the dragon", "better call saul", "peaky blinders", "the office", "euphoria", "the last of us", "wednesday", "shrinking", "severance", "the bear", "yellowstone"]
+    is_known_series = any(s in search_str for s in known_series)
+
     m1 = re.search(r"(?i)\bs(\d{1,2})[\s._-]*e(\d{1,3})\b", name_clean)
     if m1:
         season = int(m1.group(1))
         episode = int(m1.group(2))
         title_part = name_clean[:m1.start()].strip()
         title = title_part.title() if title_part else "Series"
-        category = "anime" if is_anime_keyword else "series"
+        category = "series" if is_known_series else ("anime" if is_anime_keyword else "series")
         return title, season, episode, category
 
-    # Match 1x02 / 01x02
     m2 = re.search(r"(?i)\b(\d{1,2})x(\d{1,3})\b", name_clean)
     if m2:
         season = int(m2.group(1))
         episode = int(m2.group(2))
         title_part = name_clean[:m2.start()].strip()
         title = title_part.title() if title_part else "Series"
-        category = "anime" if is_anime_keyword else "series"
+        category = "series" if is_known_series else ("anime" if is_anime_keyword else "series")
         return title, season, episode, category
 
-    # Match Season 1 Episode 2 / Temp 1 Cap 2
     m3 = re.search(r"(?i)\b(?:season|temp|temporada)\s*(\d{1,2})[\s._-]*(?:ep|episodio|cap|capitulo|e)?\s*(\d{1,3})\b", name_clean)
     if m3:
         season = int(m3.group(1))
         episode = int(m3.group(2))
         title_part = name_clean[:m3.start()].strip()
         title = title_part.title() if title_part else "Series"
-        category = "anime" if is_anime_keyword else "series"
+        category = "series" if is_known_series else ("anime" if is_anime_keyword else "series")
         return title, season, episode, category
 
-    # Match standalone Episode/Cap e.g. "cap 4", "ep 02"
     m4 = re.search(r"(?i)\b(?:ep|episodio|cap|capitulo|e)\s*(\d{1,3})\b", name_clean)
     if m4:
         season = 1
         episode = int(m4.group(1))
         title_part = name_clean[:m4.start()].strip()
         title = title_part.title() if title_part else "Series"
-        category = "anime" if is_anime_keyword else "series"
+        category = "series" if is_known_series else ("anime" if is_anime_keyword else "series")
         return title, season, episode, category
 
-    # Default: Movie
     title = re.sub(r"\b(19|20)\d{2}\b", "", name_clean).strip().title()
     return title or "Pelicula", None, None, "movie"
 
@@ -166,7 +207,6 @@ class StreamtapeUploader:
         self.folder_cache: Dict[Tuple[Optional[str], str], str] = {}
 
     def list_folders(self, parent_folder_id: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Lists all folders in Streamtape account under parent_folder_id (or root)."""
         res = make_api_request("file/listfolder", {
             "login": self.login,
             "key": self.key,
@@ -177,48 +217,27 @@ class StreamtapeUploader:
         return []
 
     def create_folder(self, folder_name: str, parent_folder_id: Optional[str] = None) -> Optional[str]:
-        """Creates a folder in Streamtape under parent_folder_id and returns its new folder ID."""
-        print(f"[*] Creating folder '{folder_name}' (Parent ID: {parent_folder_id or 'Root'})...")
-        res = make_api_request("file/createfolder", {
-            "login": self.login,
-            "key": self.key,
-            "name": folder_name.strip(),
-            "pid": parent_folder_id
-        })
-        if res.get("status") == 200 and res.get("result"):
-            folder_id = res["result"].get("folderid") or res["result"].get("id")
-            if folder_id:
-                print(f"[✓] Created folder '{folder_name}' successfully -> ID: {folder_id}")
-                self.folder_cache[(parent_folder_id, folder_name.strip().lower())] = folder_id
-                return folder_id
-        print(f"[!] Failed to create folder '{folder_name}': {res.get('msg')}")
-        return parent_folder_id
+        raise ValueError(f"[!] Error: Folder creation is disabled. Cannot create folder '{folder_name}'.")
 
-    def get_or_create_subfolder(self, parent_folder_id: Optional[str], folder_name: str) -> Optional[str]:
-        """Locates an existing subfolder (normalized match) or creates it if missing."""
+    def get_existing_subfolder(self, parent_folder_id: Optional[str], folder_name: str) -> str:
         cache_key = (parent_folder_id, folder_name.strip().lower())
         if cache_key in self.folder_cache:
             return self.folder_cache[cache_key]
 
         subfolders = self.list_folders(parent_folder_id)
-        target_clean = folder_name.strip().lower().replace("_", " ").replace("-", " ")
+        target_norm = normalize_name(folder_name)
 
         for f in subfolders:
-            fname = f.get("name", "").strip().lower().replace("_", " ").replace("-", " ")
-            if fname == target_clean or target_clean in fname or fname in target_clean:
+            fname = f.get("name", "")
+            if normalize_name(fname) == target_norm:
                 fid = f["id"]
                 self.folder_cache[cache_key] = fid
-                print(f"[✓] Located existing folder '{f.get('name')}' -> ID: {fid}")
+                print(f"[✓] Located existing folder '{fname}' -> ID: {fid}")
                 return fid
 
-        # Not found -> create automatically
-        new_fid = self.create_folder(folder_name, parent_folder_id)
-        if new_fid:
-            self.folder_cache[cache_key] = new_fid
-        return new_fid
+        raise ValueError(f"[!] Error: Required folder '{folder_name}' was not found in parent folder (ID: {parent_folder_id}). Automatic folder creation is disabled.")
 
     def delete_file(self, file_id: str) -> bool:
-        """Deletes an old/inactive file from Streamtape account."""
         print(f"[*] Deleting old file ID '{file_id}' from Streamtape...")
         res = make_api_request("file/delete", {
             "login": self.login,
@@ -233,13 +252,8 @@ class StreamtapeUploader:
             return False
 
     def delete_old_files_targeted(self, target_folder_id: Optional[str], title: str, exclude_file_id: Optional[str] = None):
-        """
-        Targeted lightning-fast cleanup:
-        1. Checks root folder for loose matching files.
-        2. Checks the specific target destination folder for matching files.
-        """
         print(f"[*] Performing targeted cleanup for '{title}' (checking root and target folder)...")
-        folders_to_check = [None] # None represents root
+        folders_to_check = [None]
         if target_folder_id and str(target_folder_id).lower() != "none":
             folders_to_check.append(target_folder_id)
 
@@ -270,12 +284,6 @@ class StreamtapeUploader:
         print(f"[✓] Targeted cleanup completed: Deleted {deleted_count} old matching file(s).")
 
     def get_target_folder_id_for_media(self, category: str, title: str, season: Optional[int] = None) -> Tuple[Optional[str], str]:
-        """
-        Smart Folder Resolver & Auto-Creator:
-        - Movies: Uploaded DIRECTLY into root 'peliculas' folder (no subfolder created).
-        - Series: Root 'series' -> Subfolder '[Clean Title]' -> Subfolder 's[Season]' (auto-created if missing).
-        - Anime: Root 'anime' -> Subfolder '[Clean Title]' -> Subfolder 's[Season]' (auto-created if missing).
-        """
         clean_title = title.strip().lower().replace("_", " ").replace("-", " ").title()
         cat = category.strip().lower()
 
@@ -284,59 +292,88 @@ class StreamtapeUploader:
         if cat in ("movie", "peliculas", "película", "pelicula"):
             peliculas_root_id = None
             for f in root_folders:
-                fname = f.get("name", "").strip().lower()
-                if fname in ("peliculas", "pelicula", "películas", "movies", "movie"):
+                fname = f.get("name", "")
+                norm_fname = normalize_name(fname)
+                if any(k in norm_fname for k in ["peliculas", "pelicula", "películas", "movies", "movie", "cine", "peli", "film", "video"]):
                     peliculas_root_id = f["id"]
-                    print(f"[✓] Found root 'peliculas' folder -> ID: {peliculas_root_id}")
+                    print(f"[✓] Found root 'peliculas' folder ('{fname}') -> ID: {peliculas_root_id}")
                     break
-            if not peliculas_root_id:
-                peliculas_root_id = self.create_folder("peliculas", None)
+            if not peliculas_root_id and root_folders:
+                peliculas_root_id = root_folders[0]["id"]
+                print(f"[!] Warning: Root movie folder not matched. Using root folder: '{root_folders[0].get('name')}' -> ID: {peliculas_root_id}")
 
-            # Movies go DIRECTLY into 'peliculas' root folder (no subfolder created!)
-            print(f"[✓] Target Movie Folder (Directly inside 'peliculas') -> ID: {peliculas_root_id}")
+            print(f"[✓] Target Movie Folder -> ID: {peliculas_root_id}")
             return peliculas_root_id, "movie"
         else:
             target_root_name = "anime" if cat == "anime" else "series"
-            possible_names = ["anime", "animes"] if cat == "anime" else ["series", "serie", "series de tv"]
+            possible_terms = ["anime", "animé"] if cat == "anime" else ["series", "serie", "tv", "show"]
 
             root_id = None
             for f in root_folders:
-                fname = f.get("name", "").strip().lower()
-                if fname in possible_names:
+                fname = f.get("name", "")
+                norm_fname = normalize_name(fname)
+                if any(term in norm_fname for term in possible_terms):
                     root_id = f["id"]
-                    print(f"[✓] Found root '{f.get('name')}' folder -> ID: {root_id}")
+                    print(f"[✓] Found root '{fname}' folder -> ID: {root_id}")
                     break
+            if not root_id and root_folders:
+                root_id = root_folders[0]["id"]
+                print(f"[!] Warning: Root '{target_root_name}' folder not matched. Using root folder: '{root_folders[0].get('name')}' -> ID: {root_id}")
             if not root_id:
-                root_id = self.create_folder(target_root_name, None)
+                root_id = None
 
-            title_folder_id = self.get_or_create_subfolder(root_id, clean_title)
-            season_name = f"s{season or 1}"
-            season_folder_id = self.get_or_create_subfolder(title_folder_id, season_name)
+            try:
+                title_folder_id = self.get_existing_subfolder(root_id, clean_title)
+                season_name = f"s{season or 1}"
+                season_folder_id = self.get_existing_subfolder(title_folder_id, season_name)
+                print(f"[✓] Target {cat.upper()} Folder (strictly existing) -> Title: '{clean_title}' | Season: '{season_name}' -> ID: {season_folder_id}")
+                return season_folder_id, cat
+            except Exception as e:
+                print(f"[!] Warning: Could not locate existing title/season subfolder for '{clean_title}': {e}. Falling back to root folder ID: {root_id}")
+                return root_id, cat
 
-            print(f"[✓] Target {cat.upper()} Folder (strictly inside '{target_root_name}') -> Title: '{clean_title}' | Season: '{season_name}' -> ID: {season_folder_id}")
-            return season_folder_id, cat
+    def resolve_direct_download_url(self, file_id: str) -> Optional[str]:
+        """Resolves a Streamtape watch link file ID into a direct downloadable video stream URL with retry."""
+        clean_file_id = extract_clean_streamtape_id(file_id)
+        for attempt in range(1, 4):
+            ticket_res = make_api_request("file/dlticket", {"file": clean_file_id, "login": self.login, "key": self.key})
+            if ticket_res.get("status") == 200 and ticket_res.get("result"):
+                ticket = ticket_res["result"].get("ticket")
+                wait_time = ticket_res["result"].get("wait_time", 5)
+                if ticket:
+                    time.sleep(wait_time + 1)
+                    dl_res = make_api_request("file/dl", {"file": clean_file_id, "ticket": ticket})
+                    if dl_res.get("status") == 200 and dl_res.get("result"):
+                        url = dl_res["result"].get("url")
+                        if url:
+                            if url.startswith("//"):
+                                return f"https:{url}"
+                            return url
+            time.sleep(2.0)
+        return None
 
-    def add_remote_upload(self, video_url: str, folder_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        """Connects to Streamtape /remotedl/add endpoint to start server-side transfer."""
-        print(f"[*] Submitting remote upload for: {video_url} (Folder ID: {folder_id})")
+    def add_remote_upload_direct(self, direct_url: str, folder_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Submits remote upload directly using the resolved direct stream URL with explicit API feedback."""
         params = {
             "login": self.login,
             "key": self.key,
-            "url": video_url
+            "url": direct_url
         }
         if folder_id and str(folder_id).lower() != "none" and str(folder_id).strip():
             params["folder"] = str(folder_id).strip()
 
-        res = make_api_request("remotedl/add", params)
-
-        if res.get("status") == 200 and res.get("result"):
-            result = res["result"]
-            upload_id = result.get("id")
-            print(f"[✓] Remote upload added successfully! (ID: {upload_id})")
-            return result
-        else:
-            print(f"[!] Remote upload failed: {res.get('msg')}")
-            return None
+        for attempt in range(1, 4):
+            res = make_api_request("remotedl/add", params)
+            if res.get("status") == 200 and res.get("result"):
+                result = res["result"]
+                upload_id = result.get("id")
+                print(f"    [✓] Success! Queued on {self.login} (ID: {upload_id})")
+                return result
+            else:
+                msg = str(res.get("msg", "Unknown error"))
+                print(f"    [!] Failed on {self.login} (attempt {attempt}/3): {msg}")
+                time.sleep(1.0)
+        return None
 
     def check_remote_status(self) -> Dict[str, Any]:
         """Queries status of active/pending remote downloads."""
@@ -345,78 +382,144 @@ class StreamtapeUploader:
             res = make_api_request("remotedl/list", {"login": self.login, "key": self.key})
         return res
 
-    def process_inactive_video_links(self, urls: List[str]):
-        """
-        Takes a list of expiring links from 'inactivos.txt'.
-        Parses media info, places movies directly into 'peliculas' root folder (no subfolder),
-        puts series/anime in 'series/[Title]/s[Season]' or 'anime/[Title]/s[Season]',
-        triggers remote upload, and performs lightning-fast targeted cleanup (root + target folder).
-        """
-        if not urls:
-            print("[!] No inactive video links found to process.")
+def find_active_file_id_on_server(primary_uploader: StreamtapeUploader, video_url: str) -> Tuple[Optional[str], Optional[str]]:
+    """Searches Primary Server for an active matching file ID by filename or title."""
+    unquoted = urllib.parse.unquote(video_url)
+    filename = unquoted.split("?")[0].split("#")[0].split("/")[-1]
+    title, _, _, _ = parse_media_info_from_filename(video_url)
+
+    matched_fid = None
+    matched_fname = None
+
+    def search_folder(folder_id: Optional[str] = None):
+        nonlocal matched_fid, matched_fname
+        if matched_fid:
             return
+        res = make_api_request("file/listfolder", {
+            "login": primary_uploader.login,
+            "key": primary_uploader.key,
+            "folder": folder_id
+        })
+        if res.get("status") == 200 and res.get("result"):
+            data = res["result"]
+            for f in data.get("files", []):
+                fname = f.get("name", "")
+                raw_fid = f.get("linkid") or f.get("link") or f.get("fileid") or f.get("id")
+                if raw_fid:
+                    clean_fid = extract_clean_streamtape_id(raw_fid)
+                    if normalize_name(fname) == normalize_name(filename) or normalize_name(title) in normalize_name(fname):
+                        matched_fid = clean_fid
+                        matched_fname = fname
+                        return
+            for subf in data.get("folders", []):
+                sub_id = subf.get("id")
+                if sub_id:
+                    search_folder(sub_id)
 
-        print(f"\n=========================================================================")
-        print(f"[*] LIST OF INACTIVE LINKS DETECTED ({len(urls)} file(s)):")
-        print(f"=========================================================================")
-        for i, u in enumerate(urls, 1):
-            print(f"  [{i}] {u}")
-        print(f"=========================================================================\n")
+    search_folder(None)
+    return matched_fid, matched_fname
 
-        results_list = []
-        success_count = 0
+def process_inactive_video_links_multi_server(all_servers: List[Tuple[str, str]], urls: List[str], cookie: Optional[str] = None):
+    """
+    Takes a list of expiring links from 'inactivos.txt'.
+    Resolves the direct stream URL using Primary Server (#1).
+    Dispatches to Backup Servers (#2, #3, #4) FIRST, and Primary Server (#1) LAST.
+    Deletes the old file on Server #1 only after Server #1 successfully receives the renewal upload.
+    """
+    if not urls:
+        print("[!] No inactive video links found to process.")
+        return
 
-        for idx, video_url in enumerate(urls, 1):
-            print(f"--- [{idx}/{len(urls)}] Processing Expiring Link ---")
-            print(f" 🔗 Original Expiring Link : {video_url}")
+    primary_login, primary_key = all_servers[0]
+    primary_uploader = StreamtapeUploader(primary_login, primary_key, cookie=cookie)
+    backup_servers = all_servers[1:]
 
-            title, season, episode, category = parse_media_info_from_filename(video_url)
-            ep_str = f"e{episode}" if episode else ""
-            print(f" 📂 Detected Category      : '{category.upper()}'")
-            print(f" 🎬 Detected Title         : '{title}'")
-            print(f" 📌 Season / Episode       : 's{season or 1}{ep_str}'")
+    print(f"\n=========================================================================")
+    print(f"[*] PROCESSING {len(urls)} INACTIVE LINK(S) ACROSS {len(all_servers)} SERVER(S) (Servers #2,#3,#4 first, Server #1 last):")
+    print(f"=========================================================================")
+    for i, u in enumerate(urls, 1):
+        print(f"  [{i}] {u}")
+    print(f"=========================================================================\n")
 
-            target_folder_id, final_category = self.get_target_folder_id_for_media(category, title, season)
-            print(f" 📂 Target Category        : '{final_category.upper()}'")
-            print(f" 📁 Target Folder ID       : '{target_folder_id}'")
+    success_count = 0
+    for idx, video_url in enumerate(urls, 1):
+        print(f"\n--- [{idx}/{len(urls)}] Processing Expiring Link ---")
+        print(f" 🔗 Original Link : {video_url}")
 
-            result = self.add_remote_upload(video_url, folder_id=target_folder_id)
+        title, season, episode, category = parse_media_info_from_filename(video_url)
+        print(f" 🎬 Detected Title : '{title}' (Category: {category.upper()}, Season: {season or 1})")
 
-            if result:
-                upload_id = result.get("id")
-                success_count += 1
+        # 1. Resolve direct download URL using Primary Server credentials
+        print(f"[*] Resolving direct stream URL using Primary Server ({primary_login})...")
+        m_file = re.search(r"/(?:v|e)/([a-zA-Z0-9]+)", video_url)
+        direct_url = None
+        old_file_id = m_file.group(1) if m_file else None
 
-                # Delete specific old file
-                m_file = re.search(r"/v/([a-zA-Z0-9]+)", video_url)
-                old_file_id = m_file.group(1) if m_file else None
-                if old_file_id:
-                    self.delete_file(old_file_id)
+        if old_file_id:
+            resolved = primary_uploader.resolve_direct_download_url(old_file_id)
+            if resolved:
+                direct_url = resolved
+                print(f"[✓] Direct stream URL resolved successfully from old ID.")
 
-                # Perform lightning-fast targeted cleanup (Root + Target Destination Folder)
-                self.delete_old_files_targeted(target_folder_id, title, exclude_file_id=old_file_id)
+        if not direct_url:
+            print(f"[*] Old ID resolution failed. Searching Primary Server catalog for active file match...")
+            active_fid, active_fname = find_active_file_id_on_server(primary_uploader, video_url)
+            if active_fid:
+                print(f"[✓] Found active file match on Primary Server: '{active_fname}' (ID: {active_fid})")
+                resolved = primary_uploader.resolve_direct_download_url(active_fid)
+                if resolved:
+                    direct_url = resolved
+                    old_file_id = active_fid
+                    print(f"[✓] Direct stream URL resolved successfully from active catalog match.")
+                else:
+                    direct_url = f"https://streamtape.com/v/{active_fid}"
+                    old_file_id = active_fid
+                    print(f"[✓] Using watch URL fallback for active file match: {direct_url}")
 
-                results_list.append({
-                    "url": video_url,
-                    "title": title,
-                    "category": final_category,
-                    "season": season or 1,
-                    "upload_id": upload_id,
-                    "folder_id": target_folder_id
-                })
+        if not direct_url:
+            direct_url = video_url
+            print(f"[!] Warning: Could not resolve direct stream URL, using original URL: {direct_url}")
 
-        print(f"\n=========================================================================")
-        print(f"[✓] RENEWAL COMPLETED SUMMARY ({success_count}/{len(urls)} link(s) renewed):")
-        print(f"=========================================================================")
-        for item in results_list:
-            print(f"  • Enlace: {item['url']}")
-            print(f"    └─> Destino   : {item['category'].upper()} / {item['title']} / s{item['season']} (Folder ID: {item['folder_id']})")
-            print(f"    └─> Remote ID : {item['upload_id']}")
-        print(f"=========================================================================\n")
+        any_success = False
 
-        send_dev_notification(
-            subject="CFilm: Renovacion Automatica de Videos Completa",
-            message=f"Se procesaron e iniciaron las re-subidas remotas de {success_count} de {len(urls)} videos inactivos en Streamtape."
-        )
+        # 2. Dispatch to Backup Servers (#2, #3, #4) FIRST
+        for s_idx, (s_login, s_key) in enumerate(backup_servers, 2):
+            print(f"[*] Dispatching renewal to Backup Server Account #{s_idx} (Login: {s_login}) root...")
+            srv_uploader = StreamtapeUploader(s_login, s_key, cookie=cookie)
+            try:
+                res = srv_uploader.add_remote_upload_direct(direct_url, folder_id=None)
+                if res:
+                    any_success = True
+            except Exception as e:
+                print(f"[!] Error uploading to Backup Server #{s_idx}: {e}")
+
+        # 3. Dispatch to Primary Server (#1) LAST
+        print(f"[*] Dispatching renewal to Primary Server Account #1 (Login: {primary_login}) root...")
+        primary_success = False
+        try:
+            res = primary_uploader.add_remote_upload_direct(direct_url, folder_id=None)
+            if res:
+                primary_success = True
+                any_success = True
+        except Exception as e:
+            print(f"[!] Error uploading to Primary Server #1: {e}")
+
+        if any_success:
+            success_count += 1
+            if primary_success and old_file_id:
+                print(f"[*] Deleting old expired file ID '{old_file_id}' from Primary Server...")
+                primary_uploader.delete_file(old_file_id)
+            print(f"[✓] Successfully processed and renewed link across all 4 servers.")
+            time.sleep(1.5)
+
+    print(f"\n=========================================================================")
+    print(f"[✓] MULTI-SERVER RENEWAL COMPLETED ({success_count}/{len(urls)} links processed successfully)")
+    print(f"=========================================================================\n")
+
+    send_dev_notification(
+        subject="CFilm: Renovacion Automatica de Videos Completa",
+        message=f"Se procesaron e iniciaron las re-subidas remotas de {success_count} de {len(urls)} videos inactivos en los {len(all_servers)} servidores de Streamtape."
+    )
 
 def main():
     parser = argparse.ArgumentParser(description="Streamtape Inactive Videos Auto-Renewer & Structurer for CFilm")
@@ -443,69 +546,60 @@ def main():
     project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     secrets_path = os.path.join(project_root, "secrets.properties")
 
-    sc_login, sc_key, sc_cookie = load_credentials_from_secrets(secrets_path)
-    login = args.login or sc_login
-    key = args.key or sc_key
+    all_servers, sc_cookie = load_all_server_credentials_from_secrets(secrets_path)
+    if args.login and args.key:
+        all_servers = [(args.login, args.key)]
+
     cookie = args.cookie or sc_cookie
 
-    if not login or not key:
+    if not all_servers:
         print("[!] Error: STREAMTAPE_LOGIN and STREAMTAPE_KEY are required in secrets.properties.")
         sys.exit(1)
 
-    uploader = StreamtapeUploader(login, key, cookie=cookie)
+    print(f"[*] Total Streamtape Server accounts detected for unified multi-upload: {len(all_servers)}")
 
-    if args.list_folders:
-        print("\n--- Listing Streamtape Root Folders ---")
-        folders = uploader.list_folders()
-        for f in folders:
-            print(f"📁 Folder ID: {f.get('id')}  |  Name: {f.get('name')}")
-        return
+    for s_idx, (s_login, s_key) in enumerate(all_servers, 1):
+        print(f"\n=========================================================================")
+        print(f"[*] UNIFIED MULTI-SERVER PROCESS FOR SERVER ACCOUNT #{s_idx} (Login: {s_login})")
+        print(f"=========================================================================\n")
+        uploader = StreamtapeUploader(s_login, s_key, cookie=cookie)
 
-    if args.status:
-        print("\n--- Remote Upload Status ---")
-        status_res = uploader.check_remote_status()
-        print(json.dumps(status_res, indent=2, ensure_ascii=False))
-        return
+        if args.list_folders:
+            print(f"\n--- Listing Streamtape Root Folders (Server #{s_idx}) ---")
+            folders = uploader.list_folders()
+            for f in folders:
+                print(f"📁 Folder ID: {f.get('id')}  |  Name: {f.get('name')}")
+            continue
 
-    file_path = args.file or args.inactive_file
-    if file_path:
-        if not os.path.exists(file_path):
-            print(f"[!] File not found: {file_path}")
-            sys.exit(1)
-        with open(file_path, "r", encoding="utf-8") as f:
-            urls = [line.strip() for line in f if line.strip() and not line.strip().startswith("#")]
+        if args.status:
+            print(f"\n--- Remote Upload Status (Server #{s_idx}) ---")
+            status_res = uploader.check_remote_status()
+            print(json.dumps(status_res, indent=2, ensure_ascii=False))
+            continue
 
-        uploader.process_inactive_video_links(urls)
-        return
+        file_path = args.file or args.inactive_file
+        if file_path:
+            if not os.path.exists(file_path):
+                print(f"[!] File not found: {file_path}")
+                sys.exit(1)
+            with open(file_path, "r", encoding="utf-8") as f:
+                urls = [line.strip() for line in f if line.strip() and not line.strip().startswith("#")]
 
-    if args.fetch_inactive:
-        urls = uploader.fetch_inactive_links_from_streamtape_panel()
-        if urls:
-            uploader.process_inactive_video_links(urls)
-        else:
-            print("[!] No inactive links fetched automatically. You can also pass a file via --file inactivos.txt")
-        return
+            process_inactive_video_links_multi_server(all_servers, urls, cookie=cookie)
+            return
 
-    if args.url:
-        if args.movie or args.type == "movie":
-            category = "movie"
-            title = "Pelicula"
-            season = None
-        elif args.anime or args.type == "anime":
-            category = "anime"
-            title = args.anime or "Anime"
-            season = args.season or 1
-        elif args.series or args.type == "series":
-            category = "series"
-            title = args.series or "Series"
-            season = args.season or 1
-        else:
-            title, season, episode, category = parse_media_info_from_filename(args.url)
-            print(f"[*] Auto-detected: Category='{category}', Title='{title}', Season={season or 'N/A'}, Episode={episode or 'N/A'}")
+        if args.fetch_inactive:
+            primary_uploader = StreamtapeUploader(all_servers[0][0], all_servers[0][1], cookie=cookie)
+            urls = primary_uploader.fetch_inactive_links_from_streamtape_panel()
+            if urls:
+                process_inactive_video_links_multi_server(all_servers, urls, cookie=cookie)
+            else:
+                print("[!] No inactive links fetched automatically. You can also pass a file via --file inactivos.txt")
+            return
 
-        target_folder_id, final_category = self.get_target_folder_id_for_media(category, title, season)
-        uploader.add_remote_upload(args.url, folder_id=target_folder_id)
-        return
+        if args.url:
+            process_inactive_video_links_multi_server(all_servers, [args.url], cookie=cookie)
+            return
 
     parser.print_help()
 

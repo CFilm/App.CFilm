@@ -136,12 +136,20 @@ fun HomeScreen(
         }
     }
 
+    LaunchedEffect(error) {
+        error?.let { msg ->
+            if (homeSections.isNotEmpty()) {
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.checkPendingInstall()
-                viewModel.syncIfStale(minIntervalMs = 20_000L, showRefreshingIndicator = false)
+                viewModel.refreshData(isFirstLoad = false, showRefreshingIndicator = true)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -257,7 +265,7 @@ fun HomeScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = "Cargando contenido...",
+                        text = stringResource(R.string.updating_content),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp

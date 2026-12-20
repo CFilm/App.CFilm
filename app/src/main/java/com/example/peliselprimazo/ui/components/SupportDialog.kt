@@ -3,12 +3,19 @@ package com.cfilm.app.ui.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.util.Log
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,9 +24,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Send
@@ -32,18 +41,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.cfilm.app.ui.utils.AdminNotificationHelper
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -71,10 +84,38 @@ data class SupportMessage(
     val senderId: String = "",
     val senderName: String = "",
     val text: String = "",
+    val imageUrl: String = "",
     val timestamp: Long = 0L,
     val isAdmin: Boolean = false,
+    val isBot: Boolean = false,
     val read: Boolean = false
 )
+
+private fun uriToBase64(context: Context, uri: android.net.Uri, maxDimension: Int = 1024): String? {
+    return try {
+        val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+        val originalBitmap = BitmapFactory.decodeStream(inputStream) ?: return null
+        inputStream.close()
+
+        val width = originalBitmap.width
+        val height = originalBitmap.height
+        val maxSide = Math.max(width, height)
+        val scaledBitmap = if (maxSide > maxDimension) {
+            val ratio = maxDimension.toFloat() / maxSide.toFloat()
+            Bitmap.createScaledBitmap(originalBitmap, (width * ratio).toInt(), (height * ratio).toInt(), true)
+        } else {
+            originalBitmap
+        }
+
+        val outputStream = ByteArrayOutputStream()
+        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 75, outputStream)
+        val byteArray = outputStream.toByteArray()
+        "data:image/jpeg;base64," + Base64.encodeToString(byteArray, Base64.NO_WRAP)
+    } catch (e: Exception) {
+        Log.e("SupportDialog", "Error converting image to base64: ${e.message}")
+        null
+    }
+}
 
 @Composable
 fun SupportDialog(
@@ -137,22 +178,30 @@ fun SupportDialog(
                                 fontWeight = FontWeight.Black
                             )
                             Text(
-                                text = "Atención y soporte en tiempo real",
+                                text = "Atención y soporte automatizado / administrador",
                                 color = Color.Gray,
                                 fontSize = 11.sp
                             )
                         }
                     }
-                    IconButton(
+                    Surface(
                         onClick = onDismiss,
-                        modifier = Modifier.size(32.dp).background(Color.White.copy(alpha = 0.1f), CircleShape)
+                        shape = CircleShape,
+                        color = Color(0xFFE50914),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.size(32.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Cerrar",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Cerrar",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
@@ -338,9 +387,10 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
     var ticketExpiresAt by remember(ticketId) { mutableStateOf(0L) }
     var reportedContentTitle by remember(ticketId) { mutableStateOf("") }
     var reportedServerName by remember(ticketId) { mutableStateOf("") }
+    var selectedImagePreview by remember { mutableStateOf<String?>(null) }
+    var botState by remember(ticketId) { mutableStateOf("MENU") }
 
     val chatClosed = ticketStatus == "closed" || (ticketExpiresAt in 1..System.currentTimeMillis())
-
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size) {
@@ -367,17 +417,6 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                 } catch (_: Exception) {}
             }
         }
-    }
-
-    var userQuickOptions by remember {
-        mutableStateOf(
-            listOf(
-                "⚠️ Error de reproducción (servidor fuera de línea)",
-                "🔗 El enlace venció o no carga",
-                "🎬 Solicitar nueva película o serie",
-                "⭐ Información sobre planes VIP y pagos"
-            )
-        )
     }
 
     DisposableEffect(ticketId) {
@@ -413,8 +452,10 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                             senderId = doc.getString("senderId") ?: "",
                             senderName = doc.getString("senderName") ?: "",
                             text = doc.getString("text") ?: doc.getString("message") ?: "",
+                            imageUrl = doc.getString("imageUrl") ?: "",
                             timestamp = doc.getLong("timestamp") ?: 0L,
                             isAdmin = doc.getBoolean("isAdmin") ?: false,
+                            isBot = doc.getBoolean("isBot") ?: false,
                             read = doc.getBoolean("read") ?: false
                         )
                     }.sortedBy { it.timestamp }
@@ -423,9 +464,10 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
         onDispose { registration.remove() }
     }
 
-    val sendMessage = { textToSend: String ->
+    val sendMessage: (String, String?) -> Unit = { textToSend, imageUrlToSend ->
         val text = textToSend.trim()
-        if (text.isNotBlank() && !sending && !(isAdminView && chatClosed)) {
+        val imgUrl = imageUrlToSend.orEmpty().trim()
+        if ((text.isNotBlank() || imgUrl.isNotBlank()) && !sending && !(isAdminView && chatClosed)) {
             scope.launch {
                 sending = true
                 error = null
@@ -456,18 +498,23 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                     val sessionId = if (startNewSession) now
                         else existingBefore.getLong("sessionId") ?: existingBefore.getLong("createdAt") ?: now
 
-                    ticketRef.collection("messages").add(
-                        mapOf(
-                            "senderId" to uidFinal,
-                            "senderName" to senderName,
-                            "text" to text,
-                            "message" to text,
-                            "timestamp" to now,
-                            "sessionId" to sessionId,
-                            "isAdmin" to isAdminView,
-                            "read" to false
-                        )
-                    ).await()
+                    val msgText = text.ifBlank { if (imgUrl.isNotBlank()) "📷 Imagen adjunta" else "" }
+                    val msgMap = mutableMapOf<String, Any>(
+                        "senderId" to uidFinal,
+                        "senderName" to senderName,
+                        "text" to msgText,
+                        "message" to msgText,
+                        "imageUrl" to imgUrl,
+                        "timestamp" to now,
+                        "sessionId" to sessionId,
+                        "isAdmin" to isAdminView,
+                        "isBot" to false,
+                        "read" to false
+                    )
+
+                    ticketRef.collection("messages").add(msgMap).await()
+
+                    val summaryText = if (imgUrl.isNotBlank()) "📷 Imagen adjunta" else msgText
 
                     if (!isAdminView) {
                         val ticketData = mutableMapOf<String, Any>(
@@ -476,7 +523,7 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                             "userName" to senderName,
                             "isGuest" to (currentUser?.isAnonymous == true),
                             "authProvider" to if (currentUser?.isAnonymous == true) "anonymous" else "email",
-                            "lastMessage" to text,
+                            "lastMessage" to summaryText,
                             "updatedAt" to now,
                             "status" to "open",
                             "read" to false
@@ -498,13 +545,13 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                             ticketData["sessionId"] = sessionId
                         }
                         ticketRef.set(ticketData, SetOptions.merge()).await()
-                        AdminNotificationHelper.sendAdminPush(senderName, text)
+                        AdminNotificationHelper.sendAdminPush(senderName, summaryText)
                     } else {
                         ticketRef.set(
-                            mapOf("lastMessage" to text, "updatedAt" to now),
+                            mapOf("lastMessage" to summaryText, "updatedAt" to now),
                             SetOptions.merge()
                         ).await()
-                        AdminNotificationHelper.sendUserPush(ticketId, text)
+                        AdminNotificationHelper.sendUserPush(ticketId, summaryText)
                     }
                     if (textToSend == input) {
                         input = ""
@@ -513,6 +560,49 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                     error = "No se pudo enviar: ${e.message}"
                 } finally {
                     sending = false
+                }
+            }
+        }
+    }
+
+    val sendBotMessage: (String) -> Unit = { botText ->
+        scope.launch {
+            try {
+                val now = System.currentTimeMillis()
+                val ticketRef = firestore.collection("support_tickets").document(ticketId)
+                ticketRef.collection("messages").add(
+                    mapOf(
+                        "senderId" to "cfilm_bot",
+                        "senderName" to "🤖 Asistente CFilm",
+                        "text" to botText,
+                        "message" to botText,
+                        "imageUrl" to "",
+                        "timestamp" to now,
+                        "isAdmin" to true,
+                        "isBot" to true,
+                        "read" to true
+                    )
+                ).await()
+            } catch (e: Exception) {
+                Log.e("SupportBot", "Error sending bot message: ${e.message}")
+            }
+        }
+    }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                val base64 = uriToBase64(context, uri)
+                if (base64 != null) {
+                    scope.launch(Dispatchers.Main) {
+                        sendMessage("📷 Imagen adjunta", base64)
+                    }
+                } else {
+                    scope.launch(Dispatchers.Main) {
+                        Toast.makeText(context, "No se pudo procesar la imagen seleccionada.", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -627,7 +717,7 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                                 val textToSend = if (option.contains("CLABE")) {
                                     "💳 CLABE: 63818001012480192 (Banco: Nubank). Nota: Regístrate con correo electrónico y colócalo en el concepto para validar tu pago."
                                 } else option
-                                sendMessage(textToSend)
+                                sendMessage(textToSend, null)
                             },
                         color = Color(0xFF222222),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
@@ -643,33 +733,160 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                 }
             }
         } else {
-            if (userQuickOptions.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    userQuickOptions.forEach { option ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    sendMessage(option)
-                                    userQuickOptions = emptyList()
-                                },
-                            color = Color(0xFF222226),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                        ) {
-                            Text(
-                                text = option,
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
+            // Interactive ChatBot Flow for Normal Users
+            val botMenuOptions = listOf(
+                "🍿 Problemas de reproducción (servidor no carga)",
+                "📥 Enlace vencido o roto (reportar contenido)",
+                "💳 Información VIP y comprobante de pago",
+                "🎬 Solicitar película o serie",
+                "🔊 Problemas de audio o idioma (cambiar doblaje)",
+                "📱 Transmitir a TV (Chromecast / Smart TV)",
+                "⚡ Carga lenta / buffering en videos",
+                "🔒 Ayuda con mi cuenta o acceso",
+                "🧑‍💻 Hablar directamente con Administrador"
+            )
+
+            val currentSubOptions = when (botState) {
+                "REPRODUCTION" -> listOf(
+                    "✅ Se solucionó mi problema",
+                    "❌ Aún no funciona (Contactar Administrador)"
+                )
+                "EXPIRED" -> listOf(
+                    "✍️ Escribir nombre del contenido",
+                    "🧑‍💻 Hablar con Administrador"
+                )
+                "VIP" -> listOf(
+                    "📷 Adjuntar Comprobante de Pago",
+                    "🧑‍💻 Hablar con Administrador"
+                )
+                else -> emptyList()
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (botState == "MENU") {
+                    Text("🤖 Selecciona una opción del Asistente CFilm:", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 210.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        botMenuOptions.forEach { option ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        sendMessage(option, null)
+                                        when {
+                                            option.contains("reproducción") -> {
+                                                sendBotMessage("🔄 **Paso 1: Refrescar contenido y cambiar servidor**\n\nPrimero, en la pantalla principal o en el reproductor de vídeo, presiona el **botón de refrescar / actualizar** (o cambia entre Servidores 1, 2, 3 o 4) para actualizar la fuente del contenido.\n\nA continuación, indícanos si este paso resolvió tu problema:")
+                                                botState = "REPRODUCTION"
+                                            }
+                                            option.contains("vencido") -> {
+                                                sendBotMessage("🔗 **Reportar Enlace Inactivo:**\n\nLos administradores de CFilm monitorean los servidores diariamente. Escribe abajo el título del contenido o adjunta una captura de pantalla para reportarlo.")
+                                                botState = "EXPIRED"
+                                            }
+                                            option.contains("VIP") -> {
+                                                sendBotMessage("⭐ **Beneficios del Plan VIP CFilm:**\n\n1. 🚀 **Sin anuncios ni interrupciones:** Navegación y reproducción 100% limpia.\n2. ⚡ **Servidores Dedicados:** Carga ultra rápida HD / 4K sin buffer.\n3. 🎬 **Prioridad de contenido:** Tus solicitudes de películas y series se agregan primero.\n4. 👑 **Insignia VIP:** Distintivo exclusivo en tu perfil y soporte prioritario 24/7.")
+                                                sendBotMessage("💳 **Datos de Transferencia Bancaria:**\n\n• **CLABE Interbancaria:** 63818001012480192\n• **Banco:** Nubank\n• **Beneficiario:** CFilm Soporte\n\nPara activar tu suscripción VIP al instante, haz clic en el botón **📷 Adjuntar Comprobante de Pago** de abajo o envía la foto con el botón 📷 del chat.")
+                                                botState = "VIP"
+                                            }
+                                            option.contains("Solicitar") -> {
+                                                sendBotMessage("🎬 **Solicitudes CFilm:**\n\nEscribe el título exacto de la película o serie que deseas ver en CFilm. Se notificará al Administrador para agregarla a la brevedad.")
+                                                botState = "NONE"
+                                            }
+                                            option.contains("audio") || option.contains("idioma") -> {
+                                                sendBotMessage("🔊 **Configuración de Audio y Doblaje:**\n\n1. En el reproductor de video de CFilm, toca el icono de **Ajustes / Pistas de Audio**.\n2. Selecciona entre las opciones disponibles: **Latino**, **Castellano**, **Inglés** o **Subtitulado**.\n3. Si el video no cuenta con el audio que buscas, escribe el título abajo para que el Administrador suba la versión dual.")
+                                                botState = "NONE"
+                                            }
+                                            option.contains("Transmitir") || option.contains("TV") -> {
+                                                sendBotMessage("📱 **Transmisión a TV (Chromecast / Smart TV):**\n\n1. Asegúrate de que tu celular y tu TV/Chromecast estén conectados a la **misma red Wi-Fi**.\n2. Toca el botón **Cast / Transmitir** (icono de pantalla con señal Wi-Fi) en la esquina superior del reproductor de video.\n3. Selecciona tu televisión de la lista.")
+                                                botState = "NONE"
+                                            }
+                                            option.contains("Carga") || option.contains("buffering") -> {
+                                                sendBotMessage("⚡ **Optimización de Velocidad y Buffering:**\n\n1. **Cambiar de Servidor:** En la parte inferior de la película/serie, prueba cambiar al **Servidor 2** o **Servidor 3** (tienen mejor velocidad en redes móviles).\n2. **Conexión:** Se recomienda Wi-Fi de 5 GHz o señal 4G/5G estable.\n3. **Plan VIP:** Los usuarios VIP disponen de ancho de banda sin restricciones.")
+                                                botState = "NONE"
+                                            }
+                                            option.contains("Cuenta") || option.contains("acceso") -> {
+                                                sendBotMessage("🔒 **Ayuda con tu Cuenta CFilm:**\n\n• **Restablecer Contraseña:** Ve a Login -> *¿Olvidaste tu contraseña?* e ingresa tu correo para recibir el enlace de recuperación.\n• **Modo Invitado:** Te recomendamos crear una cuenta gratuita para sincronizar tus listas y progreso en todos tus dispositivos.")
+                                                botState = "NONE"
+                                            }
+                                            else -> {
+                                                sendBotMessage("🧑‍💻 **Conectando con Soporte CFilm...**\n\nUn administrador revisará tu chat a la brevedad. Puedes detallar tu consulta o adjuntar imágenes con el botón 📷 de abajo.")
+                                                botState = "NONE"
+                                            }
+                                        }
+                                    },
+                                color = Color(0xFF222226),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                            ) {
+                                Text(
+                                    text = option,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
                         }
+                    }
+                } else {
+                    if (currentSubOptions.isNotEmpty()) {
+                        currentSubOptions.forEach { subOption ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        if (subOption.contains("Adjuntar Comprobante")) {
+                                            imagePickerLauncher.launch("image/*")
+                                        } else {
+                                            sendMessage(subOption, null)
+                                            if (subOption.contains("solucionó")) {
+                                                sendBotMessage("¡Excelente! Disfruta de tu contenido en CFilm. 🎬")
+                                                botState = "MENU"
+                                            } else {
+                                                sendBotMessage("🧑‍💻 Conectando con un Administrador... Escribe los detalles o adjunta imágenes con el botón 📷 de abajo.")
+                                                botState = "NONE"
+                                            }
+                                        }
+                                    },
+                                color = Color(0xFF2B2636),
+                                border = BorderStroke(1.dp, Color(0xFF9C27B0).copy(alpha = 0.6f))
+                            ) {
+                                Text(
+                                    text = subOption,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { botState = "MENU" },
+                        color = Color(0xFF1E2430),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    ) {
+                        Text(
+                            text = "🔄 Volver al Menú de Opciones",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
                     }
                 }
             }
@@ -733,7 +950,7 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                         modifier = Modifier.size(48.dp)
                     )
                     Text(
-                        text = if (isAdminView) "Selecciona un ticket arriba para ver la conversación." else "¡Hola! Escribe un mensaje o selecciona una opción rápida para comenzar tu reporte con Soporte CFilm.",
+                        text = if (isAdminView) "Selecciona un ticket arriba para ver la conversación." else "¡Hola! Selecciona una opción del Asistente o escribe un mensaje para comenzar tu reporte con Soporte CFilm.",
                         color = Color.Gray,
                         fontSize = 12.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -745,7 +962,7 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(messages) { message ->
-                        val mine = message.isAdmin == isAdminView
+                        val mine = message.isAdmin == isAdminView && !message.isBot
                         val timeFormatted = remember(message.timestamp) {
                             if (message.timestamp > 0) {
                                 SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(message.timestamp))
@@ -771,17 +988,38 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                                     bottomStart = if (mine) 16.dp else 4.dp,
                                     bottomEnd = if (mine) 4.dp else 16.dp
                                 ),
-                                color = if (mine) MaterialTheme.colorScheme.primary else Color(0xFF26262E),
-                                border = if (mine) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+                                color = when {
+                                    mine -> MaterialTheme.colorScheme.primary
+                                    message.isBot -> Color(0xFF2A2038)
+                                    else -> Color(0xFF26262E)
+                                },
+                                border = if (mine) null else BorderStroke(1.dp, if (message.isBot) Color(0xFF9C27B0).copy(alpha = 0.5f) else Color.White.copy(alpha = 0.1f)),
                                 modifier = Modifier.widthIn(max = 280.dp)
                             ) {
                                 Column(modifier = Modifier.padding(10.dp)) {
-                                    Text(
-                                        text = message.text,
-                                        color = if (mine) Color.Black else Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
+                                    if (message.imageUrl.isNotBlank()) {
+                                        AsyncImage(
+                                            model = message.imageUrl,
+                                            contentDescription = "Imagen adjunta",
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 200.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable { selectedImagePreview = message.imageUrl },
+                                            contentScale = ContentScale.Crop
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                    }
+
+                                    if (message.text.isNotBlank() && message.text != "📷 Imagen adjunta") {
+                                        Text(
+                                            text = message.text,
+                                            color = if (mine) Color.Black else Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+
                                     if (timeFormatted.isNotBlank()) {
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
@@ -809,6 +1047,23 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            IconButton(
+                onClick = { imagePickerLauncher.launch("image/*") },
+                enabled = !(isAdminView && chatClosed) && !sending,
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(Color(0xFF222226), CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AddPhotoAlternate,
+                    contentDescription = "Adjuntar imagen",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
@@ -830,10 +1085,10 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
             Spacer(modifier = Modifier.width(8.dp))
 
             IconButton(
-                onClick = { sendMessage(input) },
+                onClick = { sendMessage(input, null) },
                 enabled = input.isNotBlank() && !sending && !(isAdminView && chatClosed),
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .background(
                         if (input.isNotBlank() && !sending) MaterialTheme.colorScheme.primary else Color(0xFF2A2A2E),
                         CircleShape
@@ -844,6 +1099,28 @@ private fun ChatConversationView(ticketId: String, isAdminView: Boolean, modifie
                     contentDescription = "Enviar",
                     tint = if (input.isNotBlank() && !sending) Color.Black else Color.Gray,
                     modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+
+    if (selectedImagePreview != null) {
+        Dialog(onDismissRequest = { selectedImagePreview = null }) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.9f))
+                    .clickable { selectedImagePreview = null },
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = selectedImagePreview,
+                    contentDescription = "Vista previa de imagen",
+                    modifier = Modifier
+                        .fillMaxWidth(0.95f)
+                        .fillMaxHeight(0.8f)
+                        .clip(RoundedCornerShape(16.dp)),
+                    contentScale = ContentScale.Fit
                 )
             }
         }

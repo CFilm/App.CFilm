@@ -115,7 +115,7 @@ class HomeViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val seriesListFiltered = combine(allContent, _selectedGenre) { list, genre ->
-        list.filter { it.contentType == ContentType.TV && (genre == null || it.genres.contains(genre)) }
+        list.filter { (it.contentType == ContentType.TV || it.contentType == ContentType.ANIME) && (genre == null || it.genres.contains(genre)) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val homeListFiltered = combine(allContent, _selectedGenre) { list, genre ->
@@ -224,7 +224,7 @@ class HomeViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val seriesSections = allContent.map { list ->
-        HomeSectionBuilder.createSeriesSections(list.filter { it.contentType == ContentType.TV })
+        HomeSectionBuilder.createSeriesSections(list.filter { it.contentType == ContentType.TV || it.contentType == ContentType.ANIME })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _selectedAccentColor = MutableStateFlow<String?>(null)
@@ -237,6 +237,8 @@ class HomeViewModel @Inject constructor(
     }
 
     private val syncMutex = Mutex()
+    @Volatile
+    private var pendingRefreshRequested = false
     @Volatile
     private var lastSyncCompletedAtMs: Long = 0L
 
@@ -402,49 +404,64 @@ class HomeViewModel @Inject constructor(
                 _isRefreshing.value = true
             }
             if (!syncMutex.tryLock()) {
+                pendingRefreshRequested = true
+                Log.d("CFilmHome", "refreshData queued as pending because syncMutex is locked")
                 syncMutex.withLock { }
-                _isRefreshing.value = false
-                return@launch
+                if (!pendingRefreshRequested && !_isRefreshing.value) {
+                    return@launch
+                }
             }
             try {
-                Log.d("CFilmHome", "refreshData called: isFirstLoad=$isFirstLoad, cachedItems=${allContent.value.size}")
-                if (isFirstLoad) {
-                    if (allContent.value.isNotEmpty()) {
-                        _isLoading.value = false
-                    } else {
-                        _isLoading.value = true
-                        _uiState.value = HomeUiState.Loading
+                do {
+                    pendingRefreshRequested = false
+                    Log.d("CFilmHome", "refreshData execution started: isFirstLoad=$isFirstLoad, cachedItems=${allContent.value.size}")
+                    if (isFirstLoad) {
+                        if (allContent.value.isNotEmpty()) {
+                            _isLoading.value = false
+                            _uiState.value = HomeUiState.Success(allContent.value.size)
+                        } else {
+                            val hasLocalData = allContent.value.isNotEmpty()
+                            _isLoading.value = !hasLocalData
+                            if (hasLocalData) {
+                                _uiState.value = HomeUiState.Success(allContent.value.size)
+                            } else {
+                                _uiState.value = HomeUiState.Loading
+                            }
+                        }
                     }
-                }
-                try {
-                    syncContentUseCase()
-                    loadUpcomingContent(forceRefresh = true)
-                    delay(400)
-                    lastSyncCompletedAtMs = System.currentTimeMillis()
+                    try {
+                        syncContentUseCase()
+                        loadUpcomingContent(forceRefresh = true)
+                        delay(400)
+                        lastSyncCompletedAtMs = System.currentTimeMillis()
 
-                    Log.d("CFilmHome", "syncContentUseCase completed successfully")
-                    _error.value = null
-                    _isServerOnline.value = true
-                    _uiState.value = HomeUiState.Success(allContent.value.size)
-                } catch (e: Exception) {
-                    Log.e("CFilmHome", "refreshData exception (offline/error): ${e.message}", e)
-                    val hasLocalMovies = allContent.value.isNotEmpty()
-                    val isOffline = networkMonitor.isConnected.firstOrNull() == false
-                    val networkMsg = if (isOffline) "Sin conexión a internet. Revisa tu red." else "Problemas de conexión a internet."
-                    if (hasLocalMovies) {
-                        _error.value = if (isOffline) "Sin conexión a internet. Mostrando contenido guardado." else null
-                        _isServerOnline.value = !isOffline
+                        Log.d("CFilmHome", "syncContentUseCase completed successfully")
+                        _error.value = null
+                        _isServerOnline.value = true
                         _uiState.value = HomeUiState.Success(allContent.value.size)
-                    } else {
+                    } catch (e: Exception) {
+                        Log.e("CFilmHome", "refreshData exception (offline/error): ${e.message}", e)
+                        val hasLocalMovies = allContent.value.isNotEmpty()
+                        val isTimeout = e is java.net.SocketTimeoutException ||
+                                        e is kotlinx.coroutines.TimeoutCancellationException ||
+                                        e is java.io.InterruptedIOException ||
+                                        e.message?.contains("timeout", ignoreCase = true) == true ||
+                                        e.message?.contains("timed out", ignoreCase = true) == true
+
+                        val networkMsg = if (isTimeout) "Problemas de conexión lenta" else "Problemas de conexión"
                         _error.value = networkMsg
                         _isServerOnline.value = false
-                        _uiState.value = HomeUiState.Error(networkMsg)
+
+                        if (hasLocalMovies) {
+                            _uiState.value = HomeUiState.Success(allContent.value.size)
+                        } else {
+                            _uiState.value = HomeUiState.Error(networkMsg)
+                        }
                     }
-                } finally {
-                    _isLoading.value = false
-                    _isRefreshing.value = false
-                }
+                } while (pendingRefreshRequested)
             } finally {
+                _isLoading.value = allContent.value.isEmpty() && _uiState.value is HomeUiState.Loading
+                _isRefreshing.value = false
                 syncMutex.unlock()
             }
         }
@@ -516,6 +533,7 @@ class HomeViewModel @Inject constructor(
                 if (repository.loginAnonymously()) {
                     analyticsHelper.logGuestModeEntered()
                     _isLoadingAuth.value = false
+                    refreshData(isFirstLoad = true, showRefreshingIndicator = true)
                     onSuccess()
                 } else {
                     _error.value = "Error al ingresar como invitado"
@@ -535,6 +553,7 @@ class HomeViewModel @Inject constructor(
             try {
                 repository.register(u, e, p)
                 _isLoadingAuth.value = false
+                refreshData(isFirstLoad = true, showRefreshingIndicator = true)
                 onSuccess()
             } catch (e: Exception) {
                 _error.value = e.message ?: "Error al registrarse"
@@ -550,6 +569,7 @@ class HomeViewModel @Inject constructor(
             try {
                 if (repository.login(e, p)) {
                     _isLoadingAuth.value = false
+                    refreshData(isFirstLoad = true, showRefreshingIndicator = true)
                     onSuccess()
                 } else {
                     _error.value = "Credenciales incorrectas"

@@ -67,6 +67,8 @@ object NetworkModule {
             .build()
     }
 
+    private val tmdbKeyRotatorIndex = java.util.concurrent.atomic.AtomicInteger(0)
+
     @Provides
     @Singleton
     @Named("TmdbRetrofit")
@@ -78,20 +80,43 @@ object NetworkModule {
             .addInterceptor(loggingInterceptor)
             .addInterceptor { chain ->
                 val original = chain.request()
-                val apiKey = BuildConfig.TMDB_API_KEY
-                
-                val requestBuilder = original.newBuilder()
-                
-                if (apiKey.length > 50) {
-                    requestBuilder.header("Authorization", "Bearer $apiKey")
-                } else {
-                    val url = original.url.newBuilder()
-                        .addQueryParameter("api_key", apiKey)
-                        .build()
-                    requestBuilder.url(url)
+                val tmdbKeys = listOf(
+                    BuildConfig.TMDB_API_KEY,
+                    if (BuildConfig.TMDB_READ_TOKEN_2.isNotBlank()) BuildConfig.TMDB_READ_TOKEN_2 else BuildConfig.TMDB_API_KEY_2,
+                    if (BuildConfig.TMDB_READ_TOKEN_3.isNotBlank()) BuildConfig.TMDB_READ_TOKEN_3 else BuildConfig.TMDB_API_KEY_3
+                ).filter { it.isNotBlank() }
+
+                fun buildRequest(req: okhttp3.Request, key: String): okhttp3.Request {
+                    val builder = req.newBuilder()
+                    if (key.length > 50) {
+                        builder.header("Authorization", "Bearer $key")
+                    } else {
+                        val url = req.url.newBuilder()
+                            .setQueryParameter("api_key", key)
+                            .build()
+                        builder.url(url)
+                    }
+                    return builder.build()
                 }
-                
-                chain.proceed(requestBuilder.build())
+
+                val startIndex = if (tmdbKeys.isNotEmpty()) Math.abs(tmdbKeyRotatorIndex.getAndIncrement() % tmdbKeys.size) else 0
+                var response: okhttp3.Response? = null
+                for (i in tmdbKeys.indices) {
+                    val keyIndex = (startIndex + i) % tmdbKeys.size
+                    val key = tmdbKeys[keyIndex]
+                    val req = buildRequest(original, key)
+                    try {
+                        val res = chain.proceed(req)
+                        if (res.isSuccessful) {
+                            return@addInterceptor res
+                        }
+                        response = res
+                    } catch (e: Exception) {
+                        // retry with next key
+                    }
+                }
+
+                response ?: chain.proceed(buildRequest(original, tmdbKeys.firstOrNull() ?: ""))
             }
             .build()
 

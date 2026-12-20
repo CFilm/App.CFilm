@@ -1,5 +1,7 @@
 package com.cfilm.app.data.repository.helpers
 
+import java.text.Normalizer
+import java.util.Calendar
 import java.util.regex.Pattern
 
 data class InternalFileInfo(
@@ -26,15 +28,33 @@ object FileNameParser {
         return null
     }
 
+    private val ANIME_REGEX = Pattern.compile(
+        "(?i)\\b(" +
+            "anime|animé|sub esp|crunchyroll|horriblesubs|erai-raws|" +
+            "naruto|one piece|dragon ball|shingeki|boruto|bleach|jujutsu|" +
+            "demon slayer|kimetsu|boku|kaisen|academia|sword art|" +
+            "tokyo revengers|spy x family|chainsaw|blue lock|vinland|oshi no ko|" +
+            "solo leveling|kaiju|mashle|frieren|one punch|dr stone|hunter|" +
+            "fullmetal|death note|steins|code geass|mob psycho|black clover|" +
+            "fairy tail|dandadan|overlord|isekai|tensura|rezero|gundam|" +
+            "keroro|kyou|shoujo|shonen|hyouken|majutsushi|suberu|sekai|" +
+            "senpai|sama|kun|chan|otaku" +
+        ")\\b"
+    )
+
+    private val ROMAJI_PARTICLE_REGEX = Pattern.compile("(?i)\\b(no|ga|wo|ni|wa)\\b")
+
     fun parseFileName(fileName: String): InternalFileInfo {
         val nameWithoutExt = fileName.replace(Regex("\\.(mp4|mkv|avi|mov|wmv|flv|webm|m3u8)$", RegexOption.IGNORE_CASE), "")
         var name = nameWithoutExt.replace(Regex("[._\\-/]"), " ")
 
-        val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
-        val yearPattern = Pattern.compile("\\b(19|20)\\d{2}\\b")
-        val yearMatcher = yearPattern.matcher(name)
-        val year = if (yearMatcher.find()) {
-            val matchedYear = yearMatcher.group()
+        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+        val bracketYearPattern = Pattern.compile("[\\(\\[]\\s*((?:19|20)\\d{2})\\s*[\\)\\]]")
+        val bracketYearMatcher = bracketYearPattern.matcher(nameWithoutExt)
+        var yearToDelete: String? = null
+        var year: String? = if (bracketYearMatcher.find()) {
+            val matchedYear = bracketYearMatcher.group(1)
+            yearToDelete = bracketYearMatcher.group(0)
             val yearInt = matchedYear.toIntOrNull() ?: 0
             if (yearInt in 1920..(currentYear + 1)) matchedYear else null
         } else null
@@ -43,7 +63,7 @@ object FileNameParser {
         var episode: Int? = null
         var seMatch: String? = null
 
-        // Pattern 1: s1e2, S01E02, s1.e2, s1 e2 (case-insensitive)
+        // Pattern 1: s1e2, S01E02, s1.e2, s1 e2, s1_e2, s1-e2 (case-insensitive)
         val p1 = Pattern.compile("(?i)s(\\d{1,2})[\\s._-]*e(\\d{1,3})")
         val m1 = p1.matcher(name)
         if (m1.find()) {
@@ -99,12 +119,32 @@ object FileNameParser {
             }
         }
 
-        val isAnime = name.lowercase().contains("anime") || name.lowercase().contains("keroro") || name.lowercase().contains("tokyo")
-        val isTv = season != null || name.lowercase().contains("tv") || isAnime
+        // Soporte para prefijo explícito de categoría al inicio ("movie ", "pelicula ", "serie ", "anime ")
+        val lowerName = name.lowercase().trim()
+        val hasExplicitMoviePrefix = lowerName.startsWith("movie ") || lowerName.startsWith("pelicula ") || lowerName.startsWith("peliculas ") || lowerName.startsWith("película ")
+        val hasExplicitAnimePrefix = lowerName.startsWith("anime ") || lowerName.startsWith("animé ")
+        val hasExplicitSeriePrefix = lowerName.startsWith("serie ") || lowerName.startsWith("series ") || lowerName.startsWith("tv ")
 
-        if (isTv || isAnime) {
-            if (season == null) season = 1
-            if (episode == null) episode = 1
+        val normalized = Normalizer.normalize(name.lowercase(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+
+        val isAnimeDetected = ANIME_REGEX.matcher(normalized).find() ||
+                (name.lowercase().contains("shingeki") || ROMAJI_PARTICLE_REGEX.matcher(normalized).find() && (name.lowercase().contains("boku") || name.lowercase().contains("kyojin") || name.lowercase().contains("yaiba")))
+
+        val isAnime = (hasExplicitAnimePrefix || (season != null && isAnimeDetected)) && !hasExplicitMoviePrefix
+        val isTv = (season != null || hasExplicitSeriePrefix || isAnime) && !hasExplicitMoviePrefix
+
+        if (!isTv && year == null) {
+            val yearPattern = Pattern.compile("\\b(19|20)\\d{2}\\b")
+            val yearMatcher = yearPattern.matcher(name)
+            if (yearMatcher.find()) {
+                val matchedYear = yearMatcher.group()
+                val yearInt = matchedYear.toIntOrNull() ?: 0
+                if (yearInt in 1920..(currentYear + 1)) {
+                    year = matchedYear
+                    yearToDelete = matchedYear
+                }
+            }
         }
 
         var cleanTitle = name
@@ -116,20 +156,25 @@ object FileNameParser {
             }
         }
 
-        if (year != null) {
-            cleanTitle = cleanTitle.replace(year, "")
+        if (yearToDelete != null) {
+            cleanTitle = cleanTitle.replace(yearToDelete, "")
         }
 
-        val lower = name.lowercase()
         val language = when {
-            lower.contains("ingles") || lower.contains("english") -> "Inglés"
-            lower.contains("aleman") || lower.contains("german") -> "Alemán"
-            lower.contains("frances") || lower.contains("french") -> "Francés"
-            lower.contains("japones") || lower.contains("japanese") -> "Japonés"
-            lower.contains("castellano") -> "Castellano"
-            lower.contains("sub") || lower.contains("subtitulado") -> "Subtitulado"
-            lower.contains("latino") || lower.contains("lat") -> "Latino"
+            normalized.contains("ingles") || normalized.contains("english") -> "Inglés"
+            normalized.contains("aleman") || normalized.contains("german") -> "Alemán"
+            normalized.contains("frances") || normalized.contains("french") -> "Francés"
+            normalized.contains("japones") || normalized.contains("japanese") -> "Japonés"
+            normalized.contains("castellano") || normalized.contains("espanol") -> "Castellano"
+            normalized.contains("sub") || normalized.contains("subtitulado") -> "Subtitulado"
+            normalized.contains("latino") || normalized.contains("lat") -> "Latino"
             else -> "Latino"
+        }
+
+        // Limpiar prefijos de categoría explícitos ("movie", "pelicula", "serie", "anime", etc.) de cleanTitle
+        val categoryPrefixes = listOf("movie", "pelicula", "peliculas", "película", "serie", "series", "anime", "animé")
+        categoryPrefixes.forEach { tag ->
+            cleanTitle = cleanTitle.replace(Regex("(?i)^$tag\\b"), "")
         }
 
         val noiseTags = listOf(
@@ -142,7 +187,11 @@ object FileNameParser {
             cleanTitle = cleanTitle.replace(Regex("(?i)\\b$tag\\b"), "")
         }
 
-        cleanTitle = cleanTitle.replace(Regex("[()\\[\\]{}]"), " ")
+        // Limpiar prefijos de temporada al inicio (ej. "S10 Friends" -> "Friends")
+        cleanTitle = cleanTitle.replace(Regex("(?i)^s\\d{1,2}\\b"), "")
+            .replace(Regex("(?i)^season\\s*\\d{1,2}\\b"), "")
+            .replace(Regex("(?i)^temporada\\s*\\d{1,2}\\b"), "")
+            .replace(Regex("[()\\[\\]{}]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
 

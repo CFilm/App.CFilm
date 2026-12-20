@@ -22,16 +22,46 @@ data class TmdbData(
 class TmdbEnricher @Inject constructor(
     private val tmdbApi: TmdbApi
 ) {
+    private fun <T> selectBestResult(results: List<T>?, cleanTitle: String, getName: (T) -> String?, getOriginalName: (T) -> String?): T? {
+        if (results.isNullOrEmpty()) return null
+        val target = cleanTitle.trim().lowercase()
+
+        val exact = results.find { res ->
+            val n = getName(res)?.trim()?.lowercase()
+            val orig = getOriginalName(res)?.trim()?.lowercase()
+            n == target || orig == target
+        }
+        if (exact != null) return exact
+
+        val targetAlpha = target.replace(Regex("[^a-z0-9]"), "")
+        if (targetAlpha.isNotBlank()) {
+            val alphaMatch = results.find { res ->
+                val nAlpha = getName(res)?.lowercase()?.replace(Regex("[^a-z0-9]"), "")
+                val origAlpha = getOriginalName(res)?.lowercase()?.replace(Regex("[^a-z0-9]"), "")
+                nAlpha == targetAlpha || origAlpha == targetAlpha
+            }
+            if (alphaMatch != null) return alphaMatch
+        }
+
+        return results.firstOrNull()
+    }
+
     suspend fun fetchTmdbData(info: InternalFileInfo, maxSeason: Int? = null, language: String = "es-MX"): TmdbData? {
         return try {
             val id = if (info.isTv || info.isAnime) {
-                tmdbApi.searchTv(info.cleanTitle, info.year, language).results.firstOrNull()?.id
-                    ?: tmdbApi.searchTv(info.cleanTitle, info.year, "en-US").results.firstOrNull()?.id
-                    ?: tmdbApi.searchTv(info.cleanTitle, info.year, "ja-JP").results.firstOrNull()?.id
+                val r1 = tmdbApi.searchTv(info.cleanTitle, info.year, language).results
+                val r2 = tmdbApi.searchTv(info.cleanTitle, info.year, "en-US").results
+                val r3 = tmdbApi.searchTv(info.cleanTitle, info.year, "ja-JP").results
+                selectBestResult(r1, info.cleanTitle, { it.name }, { it.originalName })?.id
+                    ?: selectBestResult(r2, info.cleanTitle, { it.name }, { it.originalName })?.id
+                    ?: selectBestResult(r3, info.cleanTitle, { it.name }, { it.originalName })?.id
             } else {
-                tmdbApi.searchMovie(info.cleanTitle, info.year, language).results.firstOrNull()?.id
-                    ?: tmdbApi.searchMovie(info.cleanTitle, info.year, "en-US").results.firstOrNull()?.id
-                    ?: tmdbApi.searchMovie(info.cleanTitle, info.year, "ja-JP").results.firstOrNull()?.id
+                val r1 = tmdbApi.searchMovie(info.cleanTitle, info.year, language).results
+                val r2 = tmdbApi.searchMovie(info.cleanTitle, info.year, "en-US").results
+                val r3 = tmdbApi.searchMovie(info.cleanTitle, info.year, "ja-JP").results
+                selectBestResult(r1, info.cleanTitle, { it.title }, { it.originalTitle })?.id
+                    ?: selectBestResult(r2, info.cleanTitle, { it.title }, { it.originalTitle })?.id
+                    ?: selectBestResult(r3, info.cleanTitle, { it.title }, { it.originalTitle })?.id
             } ?: return null
 
             if (info.isTv || info.isAnime) {
