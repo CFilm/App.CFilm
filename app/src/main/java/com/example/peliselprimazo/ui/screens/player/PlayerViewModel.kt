@@ -196,7 +196,9 @@ class PlayerViewModel @Inject constructor(
     fun reportError() {
         val state = _uiState.value as? PlayerUiState.Success ?: return
         viewModelScope.launch {
-            repository.reportBrokenLink(state.movie.id, state.serverName, state.currentLink?.fileId ?: "")
+            val link = state.currentLink
+            val serverDisplay = if (link != null) "Servidor ${link.serverIndex}" else state.serverName
+            repository.reportBrokenLink(state.movie.id, serverDisplay, link?.fileId ?: "")
         }
     }
 

@@ -109,6 +109,7 @@ class MovieRepositoryImpl @Inject constructor(
     private val lastProgressUpdate = mutableMapOf<Int, Long>()
     private val countedTrendsSession = mutableSetOf<Int>()
     private val reportedFiles = mutableSetOf<String>()
+    private val inFlightResolutions = java.util.concurrent.ConcurrentHashMap<String, Deferred<String?>>()
 
     init {
         firebaseAuth.addAuthStateListener { auth ->
@@ -279,21 +280,21 @@ class MovieRepositoryImpl @Inject constructor(
     private val streamUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
 
     override suspend fun getDownloadUrl(serverName: String, fileId: String): String? {
-        return resolveDownloadUrl(
-            serverName = serverName,
-            fileId = fileId,
-            contentType = null,
-            forceRefresh = false
-        )
+        val index = extractServerIndex(serverName)
+        return resolveDownloadUrl(serverIndex = index, fileId = fileId, forceRefresh = false)
     }
 
-    suspend fun getDownloadUrl(serverName: String, fileId: String, contentType: ContentType?): String? {
-        return resolveDownloadUrl(
-            serverName = serverName,
-            fileId = fileId,
-            contentType = contentType,
-            forceRefresh = false
-        )
+    override suspend fun getDownloadUrl(serverIndex: Int, fileId: String, forceRefresh: Boolean): String? {
+        return resolveDownloadUrl(serverIndex = serverIndex, fileId = fileId, forceRefresh = forceRefresh)
+    }
+
+    override suspend fun getFreshDownloadUrl(serverIndex: Int, fileId: String): String? {
+        return resolveDownloadUrl(serverIndex = serverIndex, fileId = fileId, forceRefresh = true)
+    }
+
+    private fun extractServerIndex(serverName: String): Int {
+        val digits = serverName.replace(Regex("[^0-9]"), "")
+        return digits.toIntOrNull() ?: 1
     }
 
     private fun extractCleanStreamtapeId(raw: String): String {
@@ -309,90 +310,112 @@ class MovieRepositoryImpl @Inject constructor(
         return clean
     }
 
+    private fun getCredentialsForServerIndex(serverIndex: Int): Pair<String, String> {
+        return when (serverIndex) {
+            2 -> if (server2Login.isNotBlank()) Pair(server2Login, server2Key) else Pair(streamtapeLogin, streamtapeKey)
+            3 -> if (server3Login.isNotBlank()) Pair(server3Login, server3Key) else Pair(streamtapeLogin, streamtapeKey)
+            4 -> if (server4Login.isNotBlank()) Pair(server4Login, server4Key) else Pair(streamtapeLogin, streamtapeKey)
+            else -> Pair(streamtapeLogin, streamtapeKey)
+        }
+    }
+
     private suspend fun resolveDownloadUrl(
-        serverName: String,
+        serverIndex: Int,
         fileId: String,
-        contentType: ContentType?,
         forceRefresh: Boolean
     ): String? {
-        Log.d("MovieRepository", "Resolving stream URL for server=$serverName, fileId=$fileId, contentType=$contentType, forceRefresh=$forceRefresh")
-
         if (fileId.isBlank()) return null
-
         val cleanFileId = extractCleanStreamtapeId(fileId)
+        val cacheKey = "$serverIndex:$cleanFileId"
+
+        Log.d("MovieRepository", "Resolving stream URL for serverIndex=$serverIndex, cleanFileId=$cleanFileId, forceRefresh=$forceRefresh")
 
         if (forceRefresh) {
+            streamUrlCache.remove(cacheKey)
             streamUrlCache.remove(cleanFileId)
             streamUrlCache.remove(fileId)
         } else {
-            val cached = streamUrlCache[cleanFileId] ?: streamUrlCache[fileId]
+            val cached = streamUrlCache[cacheKey] ?: streamUrlCache[cleanFileId] ?: streamUrlCache[fileId]
             if (cached != null) {
                 val (url, timestamp) = cached
                 if (System.currentTimeMillis() - timestamp < 5 * 60 * 1000L && !url.isNullOrBlank()) {
-                    Log.d("MovieRepository", "Returning cached stream URL for fileId=$cleanFileId")
+                    Log.d("MovieRepository", "Returning cached stream URL for serverIndex=$serverIndex, fileId=$cleanFileId")
                     return url
                 } else {
+                    streamUrlCache.remove(cacheKey)
                     streamUrlCache.remove(cleanFileId)
                     streamUrlCache.remove(fileId)
                 }
             }
         }
 
-        val stickyCreds = getStreamtapeCredentials(contentType)
-        val allServers = listOf(
-            Pair(streamtapeLogin, streamtapeKey),
-            Pair(server2Login, server2Key),
-            Pair(server3Login, server3Key),
-            Pair(server4Login, server4Key)
-        ).filter { it.first.isNotBlank() && it.second.isNotBlank() }.distinct()
-
-        val credentialsList = mutableListOf<Pair<String, String>>()
-        if (stickyCreds.first.isNotBlank() && stickyCreds.second.isNotBlank()) {
-            credentialsList.add(stickyCreds)
-        }
-        for (srv in allServers) {
-            if (srv != stickyCreds && !credentialsList.contains(srv)) {
-                credentialsList.add(srv)
+        return coroutineScope {
+            val existingJob = inFlightResolutions[cacheKey]
+            if (existingJob != null && existingJob.isActive && !forceRefresh) {
+                Log.d("MovieRepository", "Awaiting in-flight resolution for $cacheKey")
+                return@coroutineScope existingJob.await()
             }
-        }
 
-        for ((login, key) in credentialsList) {
-            if (login.isBlank() || key.isBlank()) continue
+            val deferred = async(Dispatchers.IO) {
+                val (login, key) = getCredentialsForServerIndex(serverIndex)
+                if (login.isBlank() || key.isBlank()) return@async null
 
-            try {
-                Log.d("StreamtapeApi", "Resolving download URL for cleanFileId=$cleanFileId (login=$login)")
-                val ticketResp = streamtapeApi.getDownloadTicket(cleanFileId, login, key)
+                var attempt = 0
+                while (attempt < 3) {
+                    attempt++
+                    try {
+                        Log.d("StreamtapeApi", "Requesting ticket for serverIndex=$serverIndex, cleanFileId=$cleanFileId (attempt $attempt/3)")
+                        val ticketResp = streamtapeApi.getDownloadTicket(cleanFileId, login, key)
 
-                if (ticketResp?.status == 200) {
-                    val ticket = ticketResp.result?.ticket
-                    if (!ticket.isNullOrBlank()) {
-                        val waitSeconds = ticketResp.result?.waitTime?.coerceAtLeast(5) ?: 5
-                        val waitMs = (waitSeconds * 1000L) + 1000L
+                        Log.d("StreamtapeApi", "Ticket response serverIndex=$serverIndex, status=${ticketResp?.status}, msg=${ticketResp?.msg}")
 
-                        Log.d("StreamtapeApi", "Waiting $waitMs ms (min 5s) before fetching download link for ticket=$ticket...")
-                        delay(waitMs)
+                        if (ticketResp?.status == 200) {
+                            val ticket = ticketResp.result?.ticket
+                            if (!ticket.isNullOrBlank()) {
+                                val waitSeconds = ticketResp.result?.waitTime?.coerceAtLeast(5) ?: 5
+                                val waitMs = (waitSeconds * 1000L) + 500L
 
-                        val dlResp = streamtapeApi.getDownloadLink(cleanFileId, ticket)
-                        val rawUrl = dlResp.result?.url
-                        if (!rawUrl.isNullOrBlank()) {
-                            val finalUrl = if (rawUrl.startsWith("//")) "https:$rawUrl" else rawUrl
-                            if (finalUrl.startsWith("http://") || finalUrl.startsWith("https://")) {
-                                Log.d("StreamtapeApi", "Successfully resolved final stream URL: $finalUrl")
-                                streamUrlCache[cleanFileId] = finalUrl to System.currentTimeMillis()
-                                streamUrlCache[fileId] = finalUrl to System.currentTimeMillis()
-                                return finalUrl
+                                Log.d("StreamtapeApi", "Waiting $waitMs ms (min 5s) for serverIndex=$serverIndex before fetching download link...")
+                                delay(waitMs)
+
+                                val dlResp = streamtapeApi.getDownloadLink(cleanFileId, ticket)
+                                Log.d("StreamtapeApi", "Download link response serverIndex=$serverIndex, status=${dlResp?.status}, msg=${dlResp?.msg}")
+
+                                val rawUrl = dlResp.result?.url
+                                if (!rawUrl.isNullOrBlank()) {
+                                    val finalUrl = if (rawUrl.startsWith("//")) "https:$rawUrl" else rawUrl
+                                    if (finalUrl.startsWith("http://") || finalUrl.startsWith("https://")) {
+                                        Log.d("StreamtapeApi", "Successfully resolved final stream URL for serverIndex=$serverIndex, fileId=$cleanFileId")
+                                        streamUrlCache[cacheKey] = finalUrl to System.currentTimeMillis()
+                                        return@async finalUrl
+                                    }
+                                }
+                            }
+                        } else {
+                            val isDefinitiveError = ticketResp?.status == 404 || ticketResp?.status == 403 || ticketResp?.msg?.contains("not found", ignoreCase = true) == true
+                            if (isDefinitiveError) {
+                                Log.w("StreamtapeApi", "Definitive error for serverIndex=$serverIndex, fileId=$cleanFileId: ${ticketResp?.msg}")
+                                break
                             }
                         }
+                    } catch (e: Exception) {
+                        Log.e("StreamtapeApi", "Error resolving download URL for serverIndex=$serverIndex (attempt $attempt): ${e.message}")
                     }
-                } else {
-                    Log.w("StreamtapeApi", "Server login=$login status=${ticketResp?.status} (${ticketResp?.msg}) for fileId=$cleanFileId")
+
+                    if (attempt < 3) {
+                        delay(5500L)
+                    }
                 }
-            } catch (e: Exception) {
-                Log.e("StreamtapeApi", "Error resolving download URL for login=$login: ${e.message}", e)
+                null
+            }
+
+            inFlightResolutions[cacheKey] = deferred
+            try {
+                deferred.await()
+            } finally {
+                inFlightResolutions.remove(cacheKey)
             }
         }
-
-        return null
     }
 
     override suspend fun refreshMovieById(movieId: Int): Movie? = withContext(Dispatchers.IO) {
@@ -413,9 +436,8 @@ class MovieRepositoryImpl @Inject constructor(
                 async(Dispatchers.IO) {
                     withTimeoutOrNull(12_000L) {
                         resolveDownloadUrl(
-                            serverName = link.serverName,
+                            serverIndex = link.serverIndex,
                             fileId = link.fileId,
-                            contentType = try { ContentType.valueOf(existing.contentType) } catch (_: Exception) { null },
                             forceRefresh = true
                         )
                     }
@@ -634,9 +656,8 @@ class MovieRepositoryImpl @Inject constructor(
                 initialLinkResolveDeferred?.cancel()
                 withTimeoutOrNull(12_000L) {
                     resolveDownloadUrl(
-                        serverName = finalPrimaryLink.serverName,
+                        serverIndex = finalPrimaryLink.serverIndex,
                         fileId = finalPrimaryLink.fileId,
-                        contentType = try { ContentType.valueOf(existing.contentType) } catch (_: Exception) { null },
                         forceRefresh = true
                     )
                 }
@@ -930,149 +951,104 @@ class MovieRepositoryImpl @Inject constructor(
         val allResults = mutableListOf<Triple<String, ServerLink, String>>()
         var rootSucceeded = false
 
-        val allServers = listOf(
-            Pair(streamtapeLogin, streamtapeKey),
-            Pair(server2Login, server2Key),
-            Pair(server3Login, server3Key),
-            Pair(server4Login, server4Key)
-        ).filter { it.first.isNotBlank() && it.second.isNotBlank() }.distinct()
+        data class ConfiguredAccount(val serverIndex: Int, val login: String, val key: String)
+        val configuredAccounts = listOf(
+            ConfiguredAccount(1, streamtapeLogin, streamtapeKey),
+            ConfiguredAccount(2, server2Login, server2Key),
+            ConfiguredAccount(3, server3Login, server3Key),
+            ConfiguredAccount(4, server4Login, server4Key)
+        ).filter { it.login.isNotBlank() && it.key.isNotBlank() }
+         .distinctBy { Pair(it.login, it.key) }
 
-        val uid = firebaseAuth.currentUser?.uid ?: localUserStorage.guestUsername ?: "default_session"
-        val stickyIndex = Math.abs(uid.hashCode()) % allServers.size
+        if (configuredAccounts.isEmpty()) return@coroutineScope emptyList<Triple<String, ServerLink, String>>() to false
 
-        val servers = mutableListOf<Pair<String, String>>()
-        if (allServers.isNotEmpty()) {
-            servers.add(allServers[stickyIndex])
-            for (i in allServers.indices) {
-                if (i != stickyIndex) servers.add(allServers[i])
-            }
-        }
+        val deferredScans = configuredAccounts.map { account ->
+            async(Dispatchers.IO) {
+                val accountResults = mutableListOf<Triple<String, ServerLink, String>>()
 
-        for ((login, key) in servers) {
-            if (login.isBlank() || key.isBlank()) continue
-
-            val serverResults = mutableListOf<Triple<String, ServerLink, String>>()
-
-            suspend fun traverseFolder(folderId: String?, parentName: String?, forcedCategory: String?, currentShowName: String? = null): List<Triple<String, ServerLink, String>> {
-                val list = mutableListOf<Triple<String, ServerLink, String>>()
-                try {
-                    val response = withTimeoutOrNull(10_000L) {
-                        streamtapeApi.listFolder(login, key, folderId)
-                    } ?: return list
-
-                    val res = response.result ?: return list
-                    if (folderId == null && response.status == 200) {
-                        rootSucceeded = true
-                    }
-
-                    val isSeasonFolder = parentName != null && parentName.lowercase().matches(Regex("(?i)^(s\\d{1,2}|season\\s*\\d{1,2}|temp\\s*\\d{1,2}|temporada\\s*\\d{1,2})$"))
-                    val isRootCategoryFolder = parentName != null && (parentName.equals("peliculas", true) || parentName.equals("series", true) || parentName.equals("anime", true))
-
-                    val effectiveShowName = when {
-                        isSeasonFolder -> currentShowName
-                        !isRootCategoryFolder && parentName != null -> parentName
-                        else -> currentShowName
-                    }
-
-                    res.files?.forEach { file ->
-                        val fileName = file.name.lowercase()
-                        if (videoExtensions.any { fileName.endsWith(it) }) {
-                            val name = if (!effectiveShowName.isNullOrBlank() && !file.name.lowercase().contains(effectiveShowName.lowercase())) {
-                                "$effectiveShowName ${file.name}"
-                            } else {
-                                file.name
-                            }
-                            val parsed = FileNameParser.parseFileName(name)
-                            val catTag = forcedCategory ?: when {
-                                parsed.isAnime -> "ANIME"
-                                parsed.isTv -> "TV"
-                                else -> "MOVIE"
-                            }
-                            list.add(Triple(name, ServerLink("Streamtape", file.linkid, "HD", season = parsed.season, episode = parsed.episode, language = parsed.language, fileName = name), catTag))
-                        }
-                    }
-
-                    res.folders?.filter { folder ->
-                        val folderName = folder.name.lowercase()
-                        !folderName.contains("thumbnail") && !folderName.startsWith(".")
-                    }?.map { folder ->
-                        async(Dispatchers.IO) {
-                            val folderLower = folder.name.lowercase()
-                            val subCategory = when {
-                                forcedCategory != null -> forcedCategory
-                                folderLower.contains("pelicula") || folderLower.contains("movie") || folderLower.contains("cine") -> "MOVIE"
-                                folderLower.contains("serie") || folderLower.contains("tv") || folderLower.contains("show") || folderLower.contains("temporada") -> "TV"
-                                folderLower.contains("anime") -> "ANIME"
-                                else -> null
-                            }
-                            traverseFolder(folder.id, folder.name, subCategory, effectiveShowName)
-                        }
-                    }?.awaitAll()?.forEach { subList ->
-                        list.addAll(subList)
-                    }
-                } catch (e: Exception) {
-                    Log.e("StreamtapeApi", "Error traversing folder id=$folderId for login=$login: ${e.message}")
-                }
-                return list
-            }
-
-            val catList = traverseFolder(null, null, null, null)
-            serverResults.addAll(catList)
-
-            if (serverResults.isNotEmpty()) {
-                allResults.addAll(serverResults)
-                Log.d("StreamtapeApi", "Server $login (Sticky/Active) scan successful -> Found ${serverResults.size} files")
-                break // Stop fallback loop once a populated server is found!
-            } else {
-                Log.d("StreamtapeApi", "Server $login returned 0 files, trying next server fallback...")
-            }
-        }
-
-        if (allResults.isEmpty() && streamtapeLogin.isNotBlank() && streamtapeKey.isNotBlank()) {
-            try {
-                suspend fun traverseFolderDefault(folderId: String?, parentName: String?, forcedCategory: String?): List<Triple<String, ServerLink, String>> {
+                suspend fun traverseFolder(folderId: String?, parentName: String?, forcedCategory: String?, currentShowName: String? = null): List<Triple<String, ServerLink, String>> {
                     val list = mutableListOf<Triple<String, ServerLink, String>>()
-                    val response = withTimeoutOrNull(7_000L) {
-                        streamtapeApi.listFolder(streamtapeLogin, streamtapeKey, folderId)
-                    } ?: return@traverseFolderDefault list
+                    try {
+                        val response = withTimeoutOrNull(10_000L) {
+                            streamtapeApi.listFolder(account.login, account.key, folderId)
+                        } ?: return list
 
-                    val res = response.result ?: return@traverseFolderDefault list
-                    if (folderId == null) {
-                        rootSucceeded = true
-                    }
-                    res.files?.forEach { file ->
-                        val fileName = file.name.lowercase()
-                        if (videoExtensions.any { fileName.endsWith(it) }) {
-                            val name = if (parentName != null && file.name.length < 10) "$parentName ${file.name}" else file.name
-                            val parsed = FileNameParser.parseFileName(name)
-                            val catTag = forcedCategory ?: when {
-                                parsed.isAnime -> "ANIME"
-                                parsed.isTv -> "TV"
-                                else -> "MOVIE"
+                        val res = response.result ?: return list
+                        if (folderId == null && response.status == 200) {
+                            rootSucceeded = true
+                        }
+
+                        val isSeasonFolder = parentName != null && parentName.lowercase().matches(Regex("(?i)^(s\\d{1,2}|season\\s*\\d{1,2}|temp\\s*\\d{1,2}|temporada\\s*\\d{1,2})$"))
+                        val isRootCategoryFolder = parentName != null && (parentName.equals("peliculas", true) || parentName.equals("series", true) || parentName.equals("anime", true))
+
+                        val effectiveShowName = when {
+                            isSeasonFolder -> currentShowName
+                            !isRootCategoryFolder && parentName != null -> parentName
+                            else -> currentShowName
+                        }
+
+                        res.files?.forEach { file ->
+                            val fileName = file.name.lowercase()
+                            if (videoExtensions.any { fileName.endsWith(it) }) {
+                                val name = if (!effectiveShowName.isNullOrBlank() && !file.name.lowercase().contains(effectiveShowName.lowercase())) {
+                                    "$effectiveShowName ${file.name}"
+                                } else {
+                                    file.name
+                                }
+                                val parsed = FileNameParser.parseFileName(name)
+                                val catTag = forcedCategory ?: when {
+                                    parsed.isAnime -> "ANIME"
+                                    parsed.isTv -> "TV"
+                                    else -> "MOVIE"
+                                }
+                                val link = ServerLink(
+                                    serverName = "Servidor ${account.serverIndex}",
+                                    fileId = file.linkid,
+                                    quality = "HD",
+                                    season = parsed.season,
+                                    episode = parsed.episode,
+                                    language = parsed.language,
+                                    fileName = name,
+                                    serverIndex = account.serverIndex
+                                )
+                                list.add(Triple(name, link, catTag))
                             }
-                            list.add(Triple(name, ServerLink("Streamtape", file.linkid, "HD", season = parsed.season, episode = parsed.episode, language = parsed.language, fileName = name), catTag))
                         }
-                    }
-                    res.folders?.filter { !it.name.lowercase().contains("thumbnail") && !it.name.lowercase().startsWith(".") }?.forEach { folder ->
-                        val folderLower = folder.name.lowercase()
-                        val subCategory = when {
-                            forcedCategory != null -> forcedCategory
-                            folderLower.contains("pelicula") || folderLower.contains("movie") || folderLower.contains("cine") -> "MOVIE"
-                            folderLower.contains("serie") || folderLower.contains("tv") || folderLower.contains("show") || folderLower.contains("temporada") -> "TV"
-                            folderLower.contains("anime") -> "ANIME"
-                            else -> null
+
+                        res.folders?.filter { folder ->
+                            val folderName = folder.name.lowercase()
+                            !folderName.contains("thumbnail") && !folderName.startsWith(".")
+                        }?.map { folder ->
+                            async(Dispatchers.IO) {
+                                val folderLower = folder.name.lowercase()
+                                val subCategory = when {
+                                    forcedCategory != null -> forcedCategory
+                                    folderLower.contains("pelicula") || folderLower.contains("movie") || folderLower.contains("cine") -> "MOVIE"
+                                    folderLower.contains("serie") || folderLower.contains("tv") || folderLower.contains("show") || folderLower.contains("temporada") -> "TV"
+                                    folderLower.contains("anime") -> "ANIME"
+                                    else -> null
+                                }
+                                traverseFolder(folder.id, folder.name, subCategory, effectiveShowName)
+                            }
+                        }?.awaitAll()?.forEach { subList ->
+                            list.addAll(subList)
                         }
-                        list.addAll(traverseFolderDefault(folder.id, folder.name, subCategory))
+                    } catch (e: Exception) {
+                        Log.e("StreamtapeApi", "Error traversing folder id=$folderId for serverIndex=${account.serverIndex}: ${e.message}")
                     }
                     return list
                 }
-                allResults.addAll(traverseFolderDefault(null, null, null))
-            } catch (e: Exception) {
-                Log.e("StreamtapeApi", "Error traversing default folder: ${e.message}")
+
+                traverseFolder(null, null, null, null)
             }
         }
 
-        Log.d("StreamtapeApi", "Total Streamtape files found across category accounts (Parallel): ${allResults.size}, rootSucceeded=$rootSucceeded")
+        val accountResultsList = deferredScans.awaitAll()
+        accountResultsList.forEach { list ->
+            allResults.addAll(list)
+        }
+
+        Log.d("StreamtapeApi", "Total Streamtape files found across ${configuredAccounts.size} accounts: ${allResults.size}, rootSucceeded=$rootSucceeded")
         allResults to rootSucceeded
     }
 
@@ -1197,15 +1173,32 @@ class MovieRepositoryImpl @Inject constructor(
 
         try {
             val uid = firebaseAuth.currentUser?.uid ?: return
+            val movie = getMovieById(movieId)
+            val movieTitle = movie?.title ?: "Contenido ID: $movieId"
+            val link = movie?.serverLinks?.find { it.fileId == fileId }
+            val epInfo = if (link?.season != null && link.episode != null) {
+                " [T${link.season} · E${link.episode}]"
+            } else ""
+
+            val serverDisplay = if (link != null) {
+                "Servidor ${link.serverIndex} (${link.serverName})"
+            } else {
+                serverName.ifBlank { "Servidor Desconocido" }
+            }
+
             val report = mapOf(
                 "movieId" to movieId,
-                "server" to serverName,
+                "contentTitle" to "$movieTitle$epInfo",
+                "server" to serverDisplay,
                 "fileId" to fileId,
                 "timestamp" to System.currentTimeMillis(),
                 "userId" to uid
             )
             firestore.collection("reports").add(report).await()
-            com.cfilm.app.ui.utils.AdminNotificationHelper.sendAdminPush("Enlace Roto (ID: $movieId)", "Servidor: $serverName | FileId: $fileId")
+            com.cfilm.app.ui.utils.AdminNotificationHelper.sendAdminPush(
+                "🚨 Enlace Roto: $movieTitle$epInfo",
+                "Servidor y Número: $serverDisplay\nArchivo ID: $fileId"
+            )
         } catch (e: Exception) {
             Log.w("MovieRepository", "Firestore sync error in reportBrokenLink: ${e.message}")
         }
