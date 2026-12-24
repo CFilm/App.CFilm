@@ -240,7 +240,7 @@ fun PlayerScreen(
                             Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray)) { 
                                 Text("Volver", color = Color.White) 
                             }
-                            Button(onClick = { /* reload */ }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { 
+                            Button(onClick = { viewModel.retry() }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { 
                                 Text("Inténtalo de nuevo", color = Color.White, fontWeight = FontWeight.Bold) 
                             }
                         }

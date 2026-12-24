@@ -24,6 +24,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.cfilm.app.domain.model.ContentType
 import com.cfilm.app.domain.model.Movie
+import com.cfilm.app.domain.model.ServerLink
 import com.cfilm.app.ui.components.AuthDialog
 import com.cfilm.app.ui.components.ParticleLoading
 import com.cfilm.app.ui.screens.detail.components.*
@@ -60,6 +61,10 @@ fun DetailScreen(
     
     val user by viewModel.user.collectAsState()
     
+    var showMovieServerSheet by remember { mutableStateOf(false) }
+    var showDownloadMovieServerSheet by remember { mutableStateOf(false) }
+    var selectedEpisodeForServerSelection by remember { mutableStateOf<ServerLink?>(null) }
+    var selectedDownloadEpisodeForServerSelection by remember { mutableStateOf<ServerLink?>(null) }
     var showEpisodeSheet by remember { mutableStateOf(false) }
     var showDownloadEpisodeSheet by remember { mutableStateOf(false) }
     var showNoServerDialog by remember { mutableStateOf(false) }
@@ -105,10 +110,7 @@ fun DetailScreen(
                                     if (successState.movie.serverLinks.isEmpty()) {
                                         showNoServerDialog = true
                                     } else if (successState.movie.contentType == ContentType.MOVIE) {
-                                        val firstLink = successState.movie.serverLinks.firstOrNull()
-                                        if (firstLink != null) {
-                                            viewModel.prepareDownload(context as Activity, successState.movie.title, firstLink, isEpisode = false)
-                                        }
+                                        showDownloadMovieServerSheet = true
                                     } else {
                                         showDownloadEpisodeSheet = true
                                     }
@@ -160,11 +162,8 @@ fun DetailScreen(
                             if (state.movie.serverLinks.isEmpty()) {
                                 showNoServerDialog = true
                             } else if (state.movie.contentType == ContentType.MOVIE) {
-                                val firstLink = state.movie.serverLinks.firstOrNull()
-                                if (firstLink != null) {
-                                    handleActionWithAuth {
-                                        onPlay(firstLink.serverName, firstLink.fileId)
-                                    }
+                                handleActionWithAuth {
+                                    showMovieServerSheet = true
                                 }
                             } else {
                                 handleActionWithAuth {
@@ -174,6 +173,75 @@ fun DetailScreen(
                         },
                         onMovieClick = onMovieClick
                     )
+
+                    if (showMovieServerSheet) {
+                        val movieLinks = state.movie.serverLinks.ifEmpty { emptyList() }
+                        com.cfilm.app.ui.components.ServerSelectionSheet(
+                            title = state.movie.title,
+                            subtitle = if (state.movie.contentType == ContentType.MOVIE) "Película" else null,
+                            serverLinks = movieLinks,
+                            onServerSelected = { selectedLink ->
+                                showMovieServerSheet = false
+                                onPlay(selectedLink.serverName, selectedLink.fileId)
+                            },
+                            onDismiss = { showMovieServerSheet = false }
+                        )
+                    }
+
+                    if (showDownloadMovieServerSheet) {
+                        val movieLinks = state.movie.serverLinks.ifEmpty { emptyList() }
+                        com.cfilm.app.ui.components.ServerSelectionSheet(
+                            title = state.movie.title,
+                            subtitle = "Descargar Película",
+                            serverLinks = movieLinks,
+                            onServerSelected = { selectedLink ->
+                                showDownloadMovieServerSheet = false
+                                viewModel.prepareDownload(context as Activity, state.movie.title, selectedLink, isEpisode = false)
+                            },
+                            onDismiss = { showDownloadMovieServerSheet = false }
+                        )
+                    }
+
+                    if (selectedEpisodeForServerSelection != null) {
+                        val ep = selectedEpisodeForServerSelection!!
+                        val episodeLinks = state.movie.serverLinks.filter {
+                            (it.season ?: 1) == (ep.season ?: 1) && (it.episode ?: 1) == (ep.episode ?: 1)
+                        }.ifEmpty { listOf(ep) }
+
+                        com.cfilm.app.ui.components.ServerSelectionSheet(
+                            title = state.movie.title,
+                            subtitle = "Temporada ${ep.season ?: 1} · Episodio ${ep.episode ?: 1}${if (!ep.episodeTitle.isNullOrBlank()) ": ${ep.episodeTitle}" else ""}",
+                            serverLinks = episodeLinks,
+                            onServerSelected = { selectedLink ->
+                                selectedEpisodeForServerSelection = null
+                                onPlay(selectedLink.serverName, selectedLink.fileId)
+                            },
+                            onDismiss = { selectedEpisodeForServerSelection = null }
+                        )
+                    }
+
+                    if (selectedDownloadEpisodeForServerSelection != null) {
+                        val ep = selectedDownloadEpisodeForServerSelection!!
+                        val episodeLinks = state.movie.serverLinks.filter {
+                            (it.season ?: 1) == (ep.season ?: 1) && (it.episode ?: 1) == (ep.episode ?: 1)
+                        }.ifEmpty { listOf(ep) }
+
+                        com.cfilm.app.ui.components.ServerSelectionSheet(
+                            title = state.movie.title,
+                            subtitle = "Descargar Episodio ${ep.episode ?: 1} (T${ep.season ?: 1})",
+                            serverLinks = episodeLinks,
+                            onServerSelected = { selectedLink ->
+                                selectedDownloadEpisodeForServerSelection = null
+                                viewModel.prepareDownload(
+                                    activity = context as Activity,
+                                    movieTitle = state.movie.title,
+                                    serverLink = selectedLink,
+                                    isEpisode = true
+                                )
+                            },
+                            onDismiss = { selectedDownloadEpisodeForServerSelection = null }
+                        )
+                    }
 
                     if (showEpisodeSheet) {
                         Dialog(
@@ -195,7 +263,7 @@ fun DetailScreen(
                                     onClose = { showEpisodeSheet = false },
                                     onEpisodeSelected = { ep ->
                                         showEpisodeSheet = false
-                                        onPlay(ep.serverName, ep.fileId)
+                                        selectedEpisodeForServerSelection = ep
                                     }
                                 )
                             }
@@ -222,12 +290,7 @@ fun DetailScreen(
                                     onClose = { showDownloadEpisodeSheet = false },
                                     onEpisodeSelected = { ep ->
                                         showDownloadEpisodeSheet = false
-                                        viewModel.prepareDownload(
-                                            activity = context as Activity,
-                                            movieTitle = state.movie.title,
-                                            serverLink = ep,
-                                            isEpisode = true
-                                        )
+                                        selectedDownloadEpisodeForServerSelection = ep
                                     }
                                 )
                             }

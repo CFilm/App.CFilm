@@ -13,5 +13,6 @@ data class ServerLink(
     val language: String = "Latino",
     val thumbnailUri: String? = null,
     val overview: String? = null,
-    val fileName: String? = null
+    val fileName: String? = null,
+    val serverIndex: Int = 1
 )

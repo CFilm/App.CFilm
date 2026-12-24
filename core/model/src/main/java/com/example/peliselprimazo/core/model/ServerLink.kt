@@ -9,5 +9,7 @@ data class ServerLink(
     val episodeTitle: String? = null,
     val language: String = "Latino",
     val thumbnailUri: String? = null,
-    val overview: String? = null
+    val overview: String? = null,
+    val fileName: String? = null,
+    val serverIndex: Int = 1
 )

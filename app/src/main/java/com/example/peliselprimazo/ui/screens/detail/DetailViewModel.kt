@@ -120,14 +120,24 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val serverLink = currentState.serverLink
-                val downloadUrl = repository.getDownloadUrl(serverLink.serverName, serverLink.fileId)
+                val downloadUrl = repository.getFreshDownloadUrl(serverLink.serverIndex, serverLink.fileId)
                 if (!downloadUrl.isNullOrBlank()) {
                     val rawName = if (currentState.isEpisode) {
                         "${currentState.movieTitle}_S${currentState.season ?: 1}E${currentState.episode ?: 1}"
                     } else {
                         currentState.movieTitle
                     }
-                    val cleanFileName = rawName.replace("[^a-zA-Z0-9_-]".toRegex(), "_") + ".mp4"
+                    val baseFileName = rawName.replace("[^a-zA-Z0-9_-]".toRegex(), "_")
+                    val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    var targetFile = java.io.File(downloadsDir, "$baseFileName.mp4")
+                    if (targetFile.exists()) {
+                        var counter = 1
+                        while (targetFile.exists()) {
+                            targetFile = java.io.File(downloadsDir, "${baseFileName}_$counter.mp4")
+                            counter++
+                        }
+                    }
+                    val finalFileName = targetFile.name
 
                     val request = DownloadManager.Request(Uri.parse(downloadUrl))
                         .setTitle("Descargando $rawName")
@@ -136,7 +146,7 @@ class DetailViewModel @Inject constructor(
                         .setAllowedOverRoaming(true)
                         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                         .addRequestHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, cleanFileName)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, finalFileName)
 
                     val dm = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                     dm.enqueue(request)

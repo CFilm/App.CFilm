@@ -9,6 +9,7 @@ import javax.inject.Singleton
  */
 interface StreamExtractor {
     suspend fun extract(fileId: String, repository: MovieRepository): String?
+    suspend fun extract(fileId: String, repository: MovieRepository, serverIndex: Int): String? = extract(fileId, repository)
     fun getHeaders(fileId: String): Map<String, String> = emptyMap()
 }
 
@@ -17,7 +18,11 @@ interface StreamExtractor {
  */
 class StreamtapeExtractor : StreamExtractor {
     override suspend fun extract(fileId: String, repository: MovieRepository): String? {
-        return repository.getDownloadUrl("Streamtape", fileId)
+        return repository.getDownloadUrl(1, fileId, forceRefresh = false)
+    }
+
+    override suspend fun extract(fileId: String, repository: MovieRepository, serverIndex: Int): String? {
+        return repository.getDownloadUrl(serverIndex, fileId, forceRefresh = false)
     }
 
     override fun getHeaders(fileId: String): Map<String, String> {
@@ -37,6 +42,10 @@ class DefaultStreamExtractor(private val serverName: String) : StreamExtractor {
         return repository.getDownloadUrl(serverName, fileId)
     }
 
+    override suspend fun extract(fileId: String, repository: MovieRepository, serverIndex: Int): String? {
+        return repository.getDownloadUrl(serverIndex, fileId, forceRefresh = false)
+    }
+
     override fun getHeaders(fileId: String): Map<String, String> {
         return mapOf(
             "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
@@ -52,7 +61,7 @@ class StreamExtractorFactory @Inject constructor() {
     fun getExtractor(serverName: String): StreamExtractor {
         val name = serverName.lowercase().trim()
         return when {
-            name.contains("streamtape") -> StreamtapeExtractor()
+            name.contains("streamtape") || name.contains("servidor") -> StreamtapeExtractor()
             else -> DefaultStreamExtractor(serverName)
         }
     }

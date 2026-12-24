@@ -21,6 +21,8 @@ interface MovieRepository {
     val isServerOnline: Flow<Boolean>
     suspend fun getMovieById(id: Int): Movie?
     suspend fun getDownloadUrl(serverName: String, fileId: String): String?
+    suspend fun getDownloadUrl(serverIndex: Int, fileId: String, forceRefresh: Boolean = false): String?
+    suspend fun getFreshDownloadUrl(serverIndex: Int, fileId: String): String?
     fun searchMovies(query: String): Flow<List<Movie>>
 
     // User Interaction (Local)
